@@ -52,6 +52,7 @@ export interface BirthReadingOptions {
   referenceTime: string
   monthlyWindowStart?: InternalReadingInput['monthlyWindowStart']
   dailyLuck?: InternalReadingInput['dailyLuck']
+  stemReachPolicy?: NonNullable<InternalReadingInput['judgmentCoreEvidence']>['stemReachPolicy']
   workStudyTargets?: readonly WorkStudyTarget[] | ((scopes: ReadingJudgmentResult['judgmentCore']) => readonly WorkStudyTarget[])
 }
 
@@ -214,6 +215,7 @@ export function evaluateBirthReading(birth: BirthInput, options: BirthReadingOpt
   const instant = context.calculation.referenceTime
   const evaluated = runInternalReading({
     ...context, birth, executionId: 'product-birth-reading', monthlyWindowStart, dailyLuck: options.dailyLuck,
+    judgmentCoreEvidence: options.stemReachPolicy ? { stemReachPolicy: options.stemReachPolicy } : undefined,
   })
   const judgment: ReadingJudgmentResult = {
     ...evaluated,
@@ -231,8 +233,8 @@ export function evaluateBirthReading(birth: BirthInput, options: BirthReadingOpt
     referenceTime: instant,
   })
 
-  const adjacent = productScope === 'premium' ? evaluateAdjacentDaewoon(birth, judgment) : []
-  const nextYear = productScope === 'premium' ? evaluateNextSewoon(birth, judgment) : []
+  const adjacent = productScope === 'premium' ? evaluateAdjacentDaewoon(birth, judgment, options.stemReachPolicy) : []
+  const nextYear = productScope === 'premium' ? evaluateNextSewoon(birth, judgment, options.stemReachPolicy) : []
   const transitionOutcomes = adjacent.length ? [
     ...moneyOutcomeFromReading({ judgment, evaluatedLuckScopes: adjacent }),
     ...relationshipOutcomeFromReading({ judgment, evaluatedLuckScopes: adjacent }),
@@ -257,10 +259,10 @@ export function evaluateBirthReading(birth: BirthInput, options: BirthReadingOpt
     relationshipOutcomes: nextYear.length ? relationshipOutcomeFromReading({ judgment, evaluatedLuckScopes: nextYear }) : relationshipOutcomes,
     ...(eventTiming && { eventTimingFacts: eventTiming.facts }),
   })
-  return { assembly, natal, judgment }
+  return { assembly, natal, judgment, personality, evaluatedLuckScopes: [...adjacent, ...nextYear], eventTiming }
 }
 
-function evaluateNextSewoon(birth: BirthInput, judgment: ReadingJudgmentResult) {
+function evaluateNextSewoon(birth: BirthInput, judgment: ReadingJudgmentResult, stemReachPolicy: BirthReadingOptions['stemReachPolicy']) {
   const currentScope = judgment.judgmentCore.find(snapshot => snapshot.scope === 'yearlyLuck' && snapshot.runtimeStatus === 'resolved')
   const active = currentScope && bounds(currentScope.validity)
   if (!active) return []
@@ -274,6 +276,7 @@ function evaluateNextSewoon(birth: BirthInput, judgment: ReadingJudgmentResult) 
   const start = next.startInstant
   const result = runInternalReading({
     ...birthReadingContext(start), birth, executionId: 'product-next-sewoon',
+    judgmentCoreEvidence: stemReachPolicy ? { stemReachPolicy } : undefined,
   })
   const snapshot = result.judgmentCore.find(scope => scope.scope === 'yearlyLuck' && scope.runtimeStatus === 'resolved'
     && bounds(scope.validity)?.[0] === start)
@@ -282,7 +285,7 @@ function evaluateNextSewoon(birth: BirthInput, judgment: ReadingJudgmentResult) 
     scope.scope === 'natal' || scope.scope === 'greatLuck') }] : []
 }
 
-function evaluateAdjacentDaewoon(birth: BirthInput, judgment: ReadingJudgmentResult) {
+function evaluateAdjacentDaewoon(birth: BirthInput, judgment: ReadingJudgmentResult, stemReachPolicy: BirthReadingOptions['stemReachPolicy']) {
   const great = judgment.canonical.greatLuck
   const current = judgment.judgmentCore.find(snapshot => snapshot.scope === 'greatLuck' && snapshot.runtimeStatus === 'resolved')
   if (!current || great.status !== 'available' || great.value.currentIndex == null) return []
@@ -299,6 +302,7 @@ function evaluateAdjacentDaewoon(birth: BirthInput, judgment: ReadingJudgmentRes
     if (!startInstant || !endInstant) return []
     const result = runInternalReading({
       ...birthReadingContext(startInstant), birth, executionId: 'product-adjacent-daewoon', daewoonOnly: true,
+      judgmentCoreEvidence: stemReachPolicy ? { stemReachPolicy } : undefined,
     })
     const snapshot = result.judgmentCore.find(value => value.scope === 'greatLuck' && value.runtimeStatus === 'resolved'
       && bounds(value.validity)?.[0] === startInstant && bounds(value.validity)?.[1] === endInstant)

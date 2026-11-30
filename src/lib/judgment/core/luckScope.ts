@@ -25,7 +25,7 @@ import type { PatternPolicyEvidence } from './patternPolicyEvidence'
 import { foodProtectionPath, officerProtectionPath, policyRoleCandidates } from './patternRoles'
 import type { PolicyByeongPath } from './patternRoles'
 import { functionDamageEstablished, resolveActualFunction, resolvePatternEffectPolicy } from './policies'
-import { directScopes, killingFormula, resolveStemRuntime, scopes, stemRelations } from './stems'
+import { directScopes, generationBlockers, killingFormula, resolveStemRuntime, scopes, stemRelations } from './stems'
 import type { CapacityEvidence, ConditionalByeong, FormulaFact, LuckEffectEvent, ManifestationHistory, RoleFunctionBasis, RoleHistory, Scope, StemParticipant, StemRuntime } from './types'
 
 export type ScopePillar = {
@@ -51,6 +51,7 @@ export type JudgmentCoreHistory = {
 
 export type JudgmentCoreInput = {
   executionId: string
+  stemReachPolicy?: 'intervening-control-v1'
   referenceTime?: string
   priorHistory?: JudgmentCoreHistory
   natal: Partial<Record<'year' | 'month' | 'day' | 'time', ScopePillar>>
@@ -187,6 +188,11 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
       : mergeManifestationHistory(historicalManifestations, provisional.manifestationHistory)
     const patternBasis = input.natalCombinations === null ? { ...effective, patternMode: null } : effective
     const stemFacts = stemRelations(id, directStems)
+    const positionalBlocks = new Map(stemFacts.flatMap(fact => {
+      const refs = input.stemReachPolicy === 'intervening-control-v1' ? generationBlockers(fact, stemFacts, runtime) : []
+      return refs.length ? [[fact.id, { kind: 'intervening_control' as const, ruleId: 'FILUNE-HYBRID-01' as const, evidenceRefs: refs }] as const] : []
+    }))
+    const reachableStemFacts = stemFacts.filter(fact => !positionalBlocks.has(fact.id))
     if (scope === 'natal') natalFacts = stemFacts
     const originEvents = recordCombinations(combinations, stemFacts, scope, id, patternBasis.id, validity)
       .filter((event) => !chainCombinations.some((prior) => prior.effect === event.effect && matchesCombination(prior, event.relation)))
@@ -222,6 +228,7 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
       input.natal.month?.branch?.id, root.clashed, formationFacts, new Set(input.unconfirmedBranchMainIds),
       bindings.flatMap(({ participants }) => participants), priorBranchActions, bindings, {
         scope, facts: branchFacts, effects: branchRuntime.effects,
+        includeFlowEdges: input.stemReachPolicy === 'intervening-control-v1',
         operatingStems: directStems.filter(stem => !stem.dayMaster && ['active', 'weakened'].includes(runtime.get(stem.id) ?? '')),
         dayRoot: dayRootState ? { state: dayRootState, facts: root.facts.filter(({ stemEntityId }) => stemEntityId === dayId) } : undefined,
       })
@@ -231,7 +238,7 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
       ? stemFacts.find(({ source, target, action }) => action === 'control' && target.dayMaster
         && source.tenGod === '偏官' && runtime.get(source.id) === 'active' && runtime.get(target.id) === 'active'
         && root.states.some(({ entityId, state }) => entityId === source.id && state === 'strengthened')) : undefined
-    const feed = capacityRisk && stemFacts.find(({ source, target, action }) => action === 'generate'
+    const feed = capacityRisk && reachableStemFacts.find(({ source, target, action }) => action === 'generate'
       && target.id === capacityRisk.source.id && ['正財', '偏財'].includes(source.tenGod)
       && generationCanReach(runtime.get(source.id), runtime.get(target.id),
         root.states.find(({ entityId }) => entityId === source.id)?.state))
@@ -251,10 +258,10 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
     const requiredResourceRefs = new Map(carriedPaths.flatMap(({ fact, actual }) =>
       actual.policyId === 'HO-06' && actual.structuralEffect?.currentlyEffective && actual.conditionEvidence?.length
         && runtime.get(fact.target.id) !== 'stopped' ? [[fact.target.id, actual.conditionEvidence] as const] : []))
-    const contextualize = buildPolicyConditions(patternBasis, stemFacts, runtime, root.states, effectiveEvents,
+    const contextualize = buildPolicyConditions(patternBasis, reachableStemFacts, runtime, root.states, effectiveEvents,
       carriedEvidence, capacity, bladeFacts, luckClashes, requiredResourceRefs)
     const parentPaths = new Map(carriedPaths.map(({ fact, actual }) => [structuralPathKey(fact), actual]))
-    const blocks = new Map<string, StructuralBlock>()
+    const blocks = new Map<string, StructuralBlock>(positionalBlocks)
     const actualFunctions = [...stemFacts, ...patternFacts].map((relation) => {
       const validCombination = relation.action === 'combine' && effectiveEvents.some((event) => matchesCombination(event, relation))
       const { conditions, refs, rootedSource, wealthDamageRefs, blockedRefs, flowConstraint, verifiedDamage } = contextualize(relation)
@@ -528,6 +535,8 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
       id, scope, parentScopeId, validity, provisionalPatternContext: { ...provisional, manifestationHistory },
       patternContext: { ...patternContext, manifestationHistory },
       directEntityIds: [...directStems, ...directBranches].map(({ id }) => id),
+      directStems,
+      incomingStem: scope === 'natal' ? undefined : directStems.find(stem => stem.scope === scope),
       formationBranchPool: branches, formationFacts, branchFacts, branchRelationEffects: branchRuntime.effects,
       branchContexts: branches.map(({ id, branch, scope }) => {
         const position = scope === 'natal' ? (['year', 'month', 'day', 'time'] as const)

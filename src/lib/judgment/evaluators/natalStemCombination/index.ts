@@ -8,8 +8,8 @@ import type { StemCombinationInput } from '../stemCombination/types'
 export function evaluateNatalStemCombination(input: Omit<StemCombinationInput, 'upstream'>) {
   if (input.context.stage !== 'natal') throw new TypeError('Natal execution context required')
   const { stems, relations, bundle } = selectScope(input)
-  if (stems.length !== 4 || stems.some((e) => e.origin !== 'natal' || e.sourceScope !== 'natal')) {
-    throw new TypeError('Four natal stems required')
+  if (stems.length > 4 || stems.some((e) => e.origin !== 'natal' || e.sourceScope !== 'natal')) {
+    throw new TypeError('Invalid natal stem set')
   }
   const { context } = input
   const app = (ruleId: string, target: string): ApplicationReference => {
@@ -41,6 +41,7 @@ export function evaluateNatalStemCombination(input: Omit<StemCombinationInput, '
   const consumed = new Set<string>()
   const selected = new Set<string>()
   const deferred: string[] = []
+  if (stems.length !== 4) deferred.push('Natal stem coverage incomplete')
   if (context.periodSelectionStatus !== 'confirmed') deferred.push('Natal inspection period unresolved')
   for (const relation of eligible) {
     if (relation.participantEntityIds.some((id) => consumed.has(id))) continue

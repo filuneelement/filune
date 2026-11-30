@@ -1,0 +1,44 @@
+{
+  "status": "failed",
+  "usage": [
+    {
+      "model": "fixture",
+      "responseId": "mock-25",
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0
+    },
+    {
+      "model": "fixture",
+      "responseId": "mock-26",
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0
+    },
+    {
+      "model": "fixture",
+      "responseId": "mock-27",
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0
+    },
+    {
+      "model": "fixture",
+      "responseId": "mock-28",
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0
+    }
+  ],
+  "failures": [
+    [
+      "semantic_review_failed",
+      "7:0:intent_treated_as_outcome"
+    ],
+    [
+      "semantic_review_failed",
+      "7:0:intent_treated_as_outcome"
+    ]
+  ],
+  "attempts": 2
+}

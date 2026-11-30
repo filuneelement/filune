@@ -16,7 +16,7 @@ function pillar(entities: readonly FactEntity[]): ScopePillar {
   }
 }
 
-export type JudgmentCoreEvidence = Pick<JudgmentCoreInput, 'roleFunctionBases' | 'conditionalByeong' | 'natalPolicyEvidence' | 'priorHistory'> & {
+export type JudgmentCoreEvidence = Pick<JudgmentCoreInput, 'roleFunctionBases' | 'conditionalByeong' | 'natalPolicyEvidence' | 'priorHistory' | 'stemReachPolicy'> & {
   capacityByPeriod?: Partial<Record<Exclude<Scope, 'natal'>, Readonly<Record<string, CapacityEvidence>>>>
   policyEvidenceByPeriod?: Readonly<Record<string, readonly PatternPolicyEvidence[]>>
   natalCapacityEvidence?: CapacityEvidence
@@ -46,7 +46,7 @@ export function judgmentCoreFromReading(producer: JudgmentProducerOutput, execut
       policyEvidence: evidence?.policyEvidenceByPeriod?.[dailyLuck.validity.periodId] ?? dailyLuck.policyEvidence,
       resourceExcessEvidenceIds: resourceExcessEvidence?.dailyLuck ?? dailyLuck.resourceExcessEvidenceIds })
   }
-  return runJudgmentCore({ executionId, referenceTime: producer.canonicalContext.referenceTime,
+  return runJudgmentCore({ executionId, referenceTime: producer.canonicalContext.referenceTime, stemReachPolicy: evidence?.stemReachPolicy,
     priorHistory: evidence?.priorHistory, roleFunctionBases: evidence?.roleFunctionBases, conditionalByeong: evidence?.conditionalByeong,
     natalCapacityEvidence: evidence?.natalCapacityEvidence, natalPolicyEvidence: evidence?.natalPolicyEvidence, natalValidity, natal, roleHistory, luck,
     unconfirmedBranchMainIds, resourceExcessEvidenceIds: resourceExcessEvidence?.natal,

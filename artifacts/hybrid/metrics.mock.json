@@ -1,0 +1,254 @@
+{
+  "CS-005-ko": {
+    "characters": 73,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-1",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-2",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 666665
+  },
+  "CS-005-ja": {
+    "characters": 54,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-3",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-4",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 666665
+  },
+  "CS-005-en": {
+    "characters": 148,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-5",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-6",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 666665
+  },
+  "CS-126-ko": {
+    "characters": 73,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-7",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-8",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 918777
+  },
+  "CS-126-ja": {
+    "characters": 54,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-9",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-10",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 918777
+  },
+  "CS-126-en": {
+    "characters": 148,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-11",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-12",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 918777
+  },
+  "CS-127-ko": {
+    "characters": 73,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-13",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-14",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 641554
+  },
+  "CS-127-ja": {
+    "characters": 54,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-15",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-16",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 641554
+  },
+  "CS-127-en": {
+    "characters": 148,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-17",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-18",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 641554
+  },
+  "1985-ko": {
+    "characters": 73,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-19",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-20",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 165936
+  },
+  "1985-ja": {
+    "characters": 54,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-21",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-22",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 165936
+  },
+  "1985-en": {
+    "characters": 148,
+    "attempts": 1,
+    "usage": [
+      {
+        "model": "fixture",
+        "responseId": "mock-23",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      },
+      {
+        "model": "fixture",
+        "responseId": "mock-24",
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0
+      }
+    ],
+    "packedEvidenceBytes": 165936
+  }
+}

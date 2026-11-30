@@ -24,7 +24,7 @@ export type EvaluatedRelationshipScope = { readonly snapshot: LuckScopeState; re
 
 const scopes = { natal: 'natal', greatLuck: 'daewoon', yearlyLuck: 'sewoon', monthlyLuck: 'month' } as const
 
-function significators(tenGod: TenGod, gender: CalculatedChart['birthInput']['gender']): Significator[] {
+export function significators(tenGod: TenGod, gender: CalculatedChart['birthInput']['gender']): Significator[] {
   switch (tenGod) {
     case '正財': case '偏財': return gender === '男性' ? ['father', 'partner'] : ['father']
     case '印綬': case '偏印': return ['mother']

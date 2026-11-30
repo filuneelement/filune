@@ -48,6 +48,7 @@ export function evaluateStemEffectiveness(runtime: ReadonlyMap<string, StemRunti
 type ScopedFact = StemRelationFact & { basis?: 'month_blade' }
 export type StructuralBlock =
   | { kind: 'stopped_participant'; evidenceRefs: readonly string[] }
+  | { kind: 'intervening_control'; ruleId: 'FILUNE-HYBRID-01'; evidenceRefs: readonly string[] }
   | { kind: 'required_path_blocked'; evidenceRefs: readonly string[] }
   | { kind: 'active_protection'; evidenceRefs: readonly string[]; protectorId: string }
 
@@ -77,7 +78,7 @@ export function resolveStructuralEffect(scope: Scope, fact: ScopedFact, actual: 
     && (reactivation?.protectorStopped || reactivation?.protectionBroken)
   const stopped = fact.action === 'combine' ? [] : [fact.source.id, fact.target.id].filter((id) => runtime.get(id) === 'stopped')
   const runtimeBlock: StructuralBlock | undefined = stopped.length ? { kind: 'stopped_participant', evidenceRefs: stopped } : undefined
-  const retainBlock = inheritedBlock && !protectionEnded
+  const retainBlock = inheritedBlock && inheritedBlock.kind !== 'intervening_control' && !protectionEnded
   const blockedBy = retainBlock ? inheritedBlock : currentBlock ?? runtimeBlock
   const currentFunction = blockedBy ? 'inactive' : actual.function
   const inherited = Boolean(previous && (retainBlock || !blockedBy && currentFunction === prior?.function))

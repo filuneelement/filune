@@ -27,6 +27,21 @@ export function stemRelations(id: string, stems: readonly StemParticipant[]): St
   }))
 }
 
+/** Hybrid implementation specification §2-1. Position locates the controller; control is the blocker. */
+export function generationBlockers(fact: StemRelationFact, facts: readonly StemRelationFact[],
+  runtime: ReadonlyMap<string, StemRuntime>) {
+  if (fact.action !== 'generate' || fact.source.scope !== 'natal' || fact.target.scope !== 'natal') return []
+  const order = ['year', 'month', 'day', 'time']
+  const from = order.indexOf(fact.source.position)
+  const to = order.indexOf(fact.target.position)
+  return facts.filter(edge => {
+    const middle = order.indexOf(edge.source.position)
+    return edge.action === 'control' && edge.target.id === fact.source.id
+      && edge.source.scope === 'natal' && runtime.get(edge.source.id) === 'active'
+      && middle > Math.min(from, to) && middle < Math.max(from, to)
+  }).map(edge => edge.id)
+}
+
 export function resolveStemRuntime(scope: Scope, stems: readonly StemParticipant[], inherited: ReadonlyMap<string, StemRuntime>,
   natalCombinations: readonly (readonly string[])[] = []) {
   const runtime = new Map(inherited)

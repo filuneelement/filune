@@ -1,0 +1,139 @@
+{
+  "status": "validated",
+  "manuscript": {
+    "greeting": "Mock verification fixture",
+    "chapters": [
+      {
+        "id": 1,
+        "subtitle": "How you take things in",
+        "paragraphs": [
+          {
+            "text": "How you take things in",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "subtitle": "What you do well",
+        "paragraphs": [
+          {
+            "text": "What you do well",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "subtitle": "Where pressure builds",
+        "paragraphs": [
+          {
+            "text": "Where pressure builds",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "subtitle": "Getting closer to others",
+        "paragraphs": [
+          {
+            "text": "Getting closer to others",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "subtitle": "How you approach work",
+        "paragraphs": [
+          {
+            "text": "How you approach work",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "subtitle": "Your relationship with money",
+        "paragraphs": [
+          {
+            "text": "Your relationship with money",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 7,
+        "subtitle": "The months ahead",
+        "paragraphs": [
+          {
+            "text": "The months ahead",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      }
+    ]
+  },
+  "usage": [
+    {
+      "model": "fixture",
+      "responseId": "mock-23",
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0
+    },
+    {
+      "model": "fixture",
+      "responseId": "mock-24",
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0
+    }
+  ],
+  "failures": [],
+  "attempts": 1,
+  "characters": 148
+}

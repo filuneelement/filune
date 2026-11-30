@@ -21,6 +21,15 @@ type BranchDamagePath = {
   relationRefs: string[]
   protection?: { entityId: string; relationRefs: string[] }
 }
+type BranchDamageResult = {
+  paths: BranchDamagePath[]
+  incomplete: string[]
+  protectivePaths: { entityId: string; relationRefs: string[] }[]
+  outputRefs: string[]
+  relations: BranchMainAction[]
+  flowEdges?: BranchMainAction[]
+  commandRecoveryRefs?: string[]
+}
 const sameElement = (a: string, b: string) => ['比肩', '劫財'].includes(calculateTenGod(a, b))
 const rules = [
   ['six_combination', (a: string, b: string) => hasPair(SIX_COMBINATIONS, a, b)],
@@ -92,8 +101,11 @@ export function evaluateBranchDamage(scopeId: string, dayStem: string | undefine
     effects: readonly BranchRelationEffect[]
     operatingStems: readonly StemParticipant[]
     dayRoot?: { state: RootState; facts: readonly ScopeRootFact[] }
-  }) {
-  if (!dayStem || !commandId || !pattern) return { paths: [], incomplete: [], protectivePaths: [], outputRefs: [], relations: [] }
+    includeFlowEdges?: boolean
+  }): BranchDamageResult {
+  if (!dayStem || !commandId || !pattern) return {
+    paths: [], incomplete: [], protectivePaths: [], outputRefs: [], relations: [],
+  }
   const subjects = branches.flatMap((branch) => {
     const main = HIDDEN_STEM_ROLE_TABLE[branch.branch].find(({ role }) => role === 'main')
     return main ? [{ ...branch, stem: main.stem, god: calculateTenGod(dayStem, main.stem) }] : []
@@ -124,6 +136,7 @@ export function evaluateBranchDamage(scopeId: string, dayStem: string | undefine
       evidenceRefs: backing.map(({ id }) => id),
     })
   }
+  const flowEdges = support?.includeFlowEdges ? edges.filter(edge => edge.action === 'generate') : undefined
   const outputRefs = edges.filter(({ action, source, target, confirmed }) => confirmed && action === 'generate'
     && source.id === commandId && ['食神', '傷官'].includes(source.god) && ['偏財', '正財'].includes(target.god)).map(({ id }) => id)
   const incomplete: string[] = []
@@ -162,7 +175,7 @@ export function evaluateBranchDamage(scopeId: string, dayStem: string | undefine
       return []
     })
     const refs = new Set([...unresolvedRefs, ...paths.flatMap(({ relationRefs }) => relationRefs), ...protectivePaths.flatMap(({ relationRefs }) => relationRefs)])
-    return { paths, incomplete: [...new Set(incomplete)], protectivePaths, outputRefs, relations: edges.filter(({ id }) => refs.has(id)) }
+    return { paths, incomplete: [...new Set(incomplete)], protectivePaths, outputRefs, flowEdges, relations: edges.filter(({ id }) => refs.has(id)) }
   }
   if (['比肩', '劫財', '正財', '偏財'].includes(pattern)) {
     // BG-034/042 and SG-034: pressure and a verified output bridge can coexist.
@@ -249,10 +262,10 @@ export function evaluateBranchDamage(scopeId: string, dayStem: string | undefine
       }
     }
     const refs = new Set([...unresolvedRefs, ...paths.flatMap(({ relationRefs }) => relationRefs)])
-    return { paths, incomplete: [...new Set(incomplete)], protectivePaths, outputRefs, relations: edges.filter(({ id }) => refs.has(id)) }
+    return { paths, incomplete: [...new Set(incomplete)], protectivePaths, outputRefs, flowEdges, relations: edges.filter(({ id }) => refs.has(id)) }
   }
   if (pattern !== '食神' && pattern !== '正官') {
-    return { paths: [], incomplete, protectivePaths, outputRefs, relations: edges.filter(({ id }) => outputRefs.includes(id)) }
+    return { paths: [], incomplete, protectivePaths, outputRefs, flowEdges, relations: edges.filter(({ id }) => outputRefs.includes(id)) }
   }
   const commandRecoveryRefs: string[] = []
   const peerRoot = support?.dayRoot?.facts.find(root => root.sourceClass === 'main'
@@ -316,7 +329,7 @@ export function evaluateBranchDamage(scopeId: string, dayStem: string | undefine
   })
   const refs = new Set([...outputRefs, ...unresolvedRefs, ...paths.flatMap(({ relationRefs }) => relationRefs),
     ...protectivePaths.flatMap(({ relationRefs }) => relationRefs)])
-  return { paths, incomplete: [...new Set(incomplete)], protectivePaths, outputRefs,
+  return { paths, incomplete: [...new Set(incomplete)], protectivePaths, outputRefs, flowEdges,
     ...(commandRecoveryRefs.length && !incomplete.length && paths.every(({ state }) => state === 'weakened') && { commandRecoveryRefs }),
     relations: edges.filter(({ id }) => refs.has(id)) }
 }

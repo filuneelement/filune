@@ -1,0 +1,139 @@
+{
+  "status": "validated",
+  "manuscript": {
+    "greeting": "Mock verification fixture",
+    "chapters": [
+      {
+        "id": 1,
+        "subtitle": "物事を受け止める姿勢",
+        "paragraphs": [
+          {
+            "text": "物事を受け止める姿勢",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "subtitle": "学びを使う力",
+        "paragraphs": [
+          {
+            "text": "学びを使う力",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "subtitle": "負担を感じる場面",
+        "paragraphs": [
+          {
+            "text": "負担を感じる場面",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "subtitle": "人との距離",
+        "paragraphs": [
+          {
+            "text": "人との距離",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "subtitle": "仕事への向き合い方",
+        "paragraphs": [
+          {
+            "text": "仕事への向き合い方",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "subtitle": "お金との付き合い方",
+        "paragraphs": [
+          {
+            "text": "お金との付き合い方",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      },
+      {
+        "id": 7,
+        "subtitle": "これからの流れ",
+        "paragraphs": [
+          {
+            "text": "これからの流れ",
+            "evidenceIds": [
+              "reading:[\"personality\",\"personality_fact\",\"natal\",null,null,null,\"fact:day_pillar:::辛酉:interpersonal:active:%EB%95%8C%EC%99%80%20%EC%9E%A5%EC%86%8C%EB%A5%BC%20%EA%B0%80%EB%A0%A4%20%EC%9D%98%EA%B2%AC%EC%9D%84%20%EB%82%B4%EA%B3%A0%20%EA%B3%B5%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EA%B3%BC%20%EC%82%AC%EC%A0%81%EC%9D%B8%20%EC%9D%BC%EC%9D%84%20%EA%B5%AC%EB%B6%84%ED%95%A8\"]"
+            ],
+            "direction": "undetermined",
+            "periodScopeIds": [],
+            "palaceAndKinshipIds": [],
+            "conditional": true
+          }
+        ]
+      }
+    ]
+  },
+  "usage": [
+    {
+      "model": "fixture",
+      "responseId": "mock-21",
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0
+    },
+    {
+      "model": "fixture",
+      "responseId": "mock-22",
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0
+    }
+  ],
+  "failures": [],
+  "attempts": 1,
+  "characters": 54
+}
