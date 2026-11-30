@@ -14,8 +14,8 @@ const db = new DatabaseSync(':memory:')
 try {
   if (write) await mkdir(output, { recursive: true })
   const load = path => vite.ssrLoadModule(`/src/${path}.ts`)
-  const [{ buildReadingEvidence }, { claimRegistry, generateReading }, { servePaidReading }, { runJudgmentCore },
-    { openAIReadingProvider, packReadingPayload }, { periodIntent }] = await Promise.all([
+  const [{ buildReadingEvidence, scopeEvidence, polarity }, { claimRegistry, generateReading }, { servePaidReading }, { runJudgmentCore },
+    { openAIReadingProvider, packReadingPayload, buildResponsesRequest }, { periodIntent }] = await Promise.all([
     load('lib/reading/hybrid/evidence'), load('lib/reading/hybrid/generate'), load('server/paidReading'), load('lib/judgment/core/luckScope'),
     load('server/openAIReading'), load('lib/reading/hybrid/periodIntent'),
   ])
@@ -65,6 +65,8 @@ try {
     ].map(([scope, value, start, end]) => ({ scope, pillar: pillar(scope, value), validity: validity(scope, start, end) })),
   })
   const specified = fixtureCore(natal)
+  assert.ok(specified[1].roleEngine.roleHistory.some(role => role.role === 'YongShen' && role.entityId === 'greatLuck:stem'
+    && specified[1].roleEngine.currentRoles.some(state => state.roleId === role.roleId && state.currentFunction === 'operating')))
   const edge = (snapshot, from, to) => {
     const fact = snapshot.stemFacts.find(fact => fact.action === 'generate' && fact.source.id === `${from}:stem` && fact.target.id === `${to}:stem`)
     return snapshot.actualFunctions.find(actual => actual.relationFactId === fact?.id)
@@ -81,8 +83,28 @@ try {
   const yang = Object.values(natal).flatMap(item => [item.stem.value, item.branch.value])
     .filter(symbol => '甲丙戊庚壬子寅辰午申戌'.includes(symbol)).length
   assert.equal(yang, 2)
+  // The same hypothetical wall clock already used by the unknown-time
+  // regression confirms that the service can run the supplied natal pillars.
+  const clockControl = buildReadingEvidence({ ...sample, birth: { ...sample.birth, time: { known: true, value: { hour: 14, minute: 22 } } } })
+  assert.deepEqual(Object.entries(clockControl.chart.pillars).sort().map(([, value]) => value.value.ganZhi),
+    Object.entries(natal).sort().map(([, item]) => item.stem.value + item.branch.value))
+  const reviewScopes = specified.map((snapshot, index) => ({ ...scopeEvidence(snapshot, '辛', '女性'),
+    placement: index === 0 ? 'natal' : 'specified_scenario' }))
+  const reviewEvidence = { ...assessed, reviewOnly: true, chart: clockControl.chart,
+    scopes: reviewScopes, polarity: polarity(clockControl.chart, '女性', reviewScopes[0]),
+    personality: { natal: clockControl.personality.natal }, natalJudgments: undefined,
+    outcomes: [], eventTiming: [], semanticUnits: [], approvedMeanings: [], factIndex: [],
+    limits: [...assessed.limits, 'Private specified-pillar scenario. All validity intervals are synthetic; do not use them in the prose.'],
+  }
+  const { interpretationKnowledge } = await load('lib/reading/hybrid/interpretationKnowledge')
+  reviewEvidence.interpretationKnowledge = interpretationKnowledge(reviewEvidence)
+  assert.ok(reviewEvidence.interpretationKnowledge.applied.some(note => note.subject === 'work_and_responsibility'))
+  assert.ok(reviewEvidence.interpretationKnowledge.applied.some(note => note.subject === 'kinship'))
+  await save('1985-specified.review-evidence.json', JSON.stringify(reviewEvidence, null, 2))
   await save('1985-calendar-vs-specified.json', JSON.stringify({ calendar: assessed.chart, specified, polarity: { yang, yin: 8 - yang },
-    note: 'Specified fixtures use test intervals, not birth-derived transition dates. Birth time is unknown.' }, null, 2))
+    serviceClockControl: clockControl.scopes.map(({ scope, structuralSuccess, capacityBasis, roleDecisions }) =>
+      ({ scope, structuralSuccess, capacityBasis, roleDecisions })),
+    note: 'Specified fixtures use test intervals. The service clock control uses the existing 14:22 test fixture as a hypothetical input. Actual birth time and transitions remain unknown.' }, null, 2))
   const chart = pillars => Object.fromEntries(['year', 'month', 'day', 'time'].map((position, i) => [position, pillar(position, pillars[i])]))
   const annualSource = fixtureCore(chart(['戊辰', '丙辰', '丙申', '壬辰']), '己未', '庚子')[2]
   assert.equal(annualSource.incomingStem.tenGod, '偏財')
@@ -96,10 +118,20 @@ try {
   const monthlyCandidates = periodIntent(monthlySource.incomingStem.tenGod,
     monthlySource.branchContexts.find(item => item.id === 'monthlyLuck:branch').tenGod)
   assert.equal(monthlyCandidates.length, 1)
+  const roleChange = fixtureCore(chart(['辛未', '辛丑', '丁酉', '丙午']), '丁巳', '癸卯', '壬戌', [['month:stem', 'time:stem']])[3]
+  const roleChangeScope = scopeEvidence(roleChange, '丁', '女性')
+  assert.ok(roleChangeScope.periodIntent.candidates.some(candidate => candidate.sourceId === 'primary-07:L1149-L1151'))
+  const relief = fixtureCore(chart(['丁巳', '癸丑', '辛未', '丁酉']), '丁巳', '甲辰', '己巳')[3]
+  assert.ok(relief.combinationEffects.some(effect => effect.currentlyEffective
+    && effect.participants.includes('yearlyLuck:stem') && effect.participants.includes('monthlyLuck:stem')))
+  assert.ok(relief.directStems.every(stem => stem.scope !== 'greatLuck'))
   const trace = (snapshot, candidates) => ({ sourceCandidates: candidates, structuralSuccess: snapshot.structuralSuccess,
     paths: snapshot.actualFunctions.filter(item => item.structuralEffect?.currentlyEffective), goalSpecificVerdict: 'unconfirmed' })
   await save('period-intent-source-traces.json', JSON.stringify({
     annual: trace(annualSource, annualCandidates), monthly: trace(monthlySource, monthlyCandidates),
+    roleChange: trace(roleChange, roleChangeScope.periodIntent.candidates),
+    relief: { ...trace(relief, []), combinationEffects: relief.combinationEffects,
+      resolutions: relief.roleEngine.resolutionPaths, limits: 'The containing great luck is a control input; the source does not confirm it for this year.' },
     exampleKorean: '올해는 새 일을 벌여 수입을 늘리고 자리를 잡는 데 관심이 갈 수 있어. 다만 일을 키울수록 감당할 일이 많아지기 쉬운 시기야.',
     note: 'Structural source replays use artificial evaluation intervals. L2198 names 甲申 but mentions 辰 in the same passage. The replay uses the named 甲申, so the 辰-specific result remains unverified.',
   }, null, 2))
@@ -112,13 +144,21 @@ try {
   let calls = 0
   let rejectReview = false
   let truncateDraft = false
-  const provider = { name: 'mock', model: 'fixture', async request(kind, _, payload) {
+  let requestMetrics
+  const provider = { name: 'mock', model: 'fixture', async request(kind, instructions, payload, schema) {
     calls++
     if (kind === 'manuscript' && truncateDraft) {
       truncateDraft = false
       return { output: null, usage: { model: 'fixture', responseId: 'mock-truncation', inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 } }
     }
     const { evidence, eligibleCitationIds, repair } = JSON.parse(payload)
+    if (requestMetrics) {
+      const request = buildResponsesRequest('dry-run-model', kind, instructions, payload, schema)
+      assert.deepEqual(request.expand(), JSON.parse(payload))
+      requestMetrics[kind] = { bodyBytes: request.bytes, inputBytes: Buffer.byteLength(payload),
+        packedInputBytes: Buffer.byteLength(request.packed), shortReferences: request.referenceCount,
+        repeatedReferences: request.repeatedReferences, repeatedReferenceBytes: request.repeatedReferenceBytes }
+    }
     if (repair) assert.deepEqual(repair.chapterIds, [7])
     const output = kind === 'review' ? { passed: !rejectReview, issues: rejectReview
       ? [{ chapterId: 7, paragraphIndex: 0, code: 'intent_treated_as_outcome' }] : [] } : {
@@ -131,18 +171,30 @@ try {
     return { output, usage: { model: 'fixture', responseId: `mock-${calls}`, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 } }
   } }
   const metrics = {}
+  const transportMetrics = {}
+  requestMetrics = {}
+  assert.equal((await generateReading(reviewEvidence, provider)).status, 'validated')
+  transportMetrics['1985-specified'] = { evidenceBytes: Buffer.byteLength(JSON.stringify(reviewEvidence)),
+    knowledgeBytes: Buffer.byteLength(JSON.stringify(reviewEvidence.personality)), requests: requestMetrics }
   for (const id of ['CS-005', 'CS-126', 'CS-127', '1985']) {
     const input = id === '1985' ? sample : { ...base, birth: birth(fixture[id].date, { known: true, value: fixture[id].time }),
       referenceTime: id === 'CS-126' ? '2027-07-15T00:00:00Z' : '2027-01-15T00:00:00Z' }
     const evidence = buildReadingEvidence(input)
+    assert.ok(evidence.interpretationKnowledge.personality.some(item => item.type === 'day_pillar'))
     assert.ok(evidence.scopes.some(scope => scope.scope === 'natal'))
     assert.ok(!Object.hasOwn(evidence, 'birthInput'))
     for (const locale of ['ko', 'ja', 'en']) {
+      requestMetrics = locale === 'ko' ? {} : undefined
       const result = await generateReading({ ...evidence, locale }, provider)
       assert.equal(result.status, 'validated')
       metrics[`${id}-${locale}`] = { characters: result.characters, attempts: result.attempts, usage: result.usage,
         packedEvidenceBytes: Buffer.byteLength(packReadingPayload(JSON.stringify(evidence)).packed) }
       await save(`${id}-${locale}.mock.json`, JSON.stringify(result, null, 2))
+      if (requestMetrics) transportMetrics[id] = {
+        evidenceBytes: Buffer.byteLength(JSON.stringify(evidence)),
+        knowledgeBytes: Buffer.byteLength(JSON.stringify({ personality: evidence.personality, approvedMeanings: evidence.approvedMeanings })),
+        requests: requestMetrics,
+      }
     }
     if (id === '1985') await save('1985-unknown-time.evidence.json', JSON.stringify(evidence, null, 2))
   }
@@ -152,6 +204,9 @@ try {
   assert.equal(rejected.attempts, 2)
   await save('semantic-rejection.mock.json', JSON.stringify(rejected, null, 2))
   rejectReview = false
+  const tooShort = await generateReading(assessed, { ...provider, requiresPublicationQuality: true })
+  assert.equal(tooShort.status, 'failed')
+  assert.deepEqual(tooShort.failures, [['insufficient_publication_depth'], ['insufficient_publication_depth']])
   truncateDraft = true
   const retry = await generateReading(assessed, provider)
   assert.equal(retry.status, 'validated')
@@ -187,6 +242,7 @@ try {
   assert.ok(JSON.parse(stored.audit).manuscript.chapters[0].paragraphs[0].evidenceIds.length)
   assert.equal(JSON.parse(stored.attempt_history).length, 1)
   await save('metrics.mock.json', JSON.stringify(metrics, null, 2))
+  await save('request-sizes.dry-run.json', JSON.stringify(transportMetrics, null, 2))
   console.log('Hybrid mock: 12 manuscripts, two semantic rejection attempts, SQLite publication, concurrent claims, authorization and replay verified.')
   console.log('Calendar:', Object.fromEntries(Object.entries(assessed.chart.pillars).map(([key, value]) => [key, value.value?.ganZhi ?? value.status])))
   console.log('Evidence bytes:', Buffer.byteLength(JSON.stringify(assessed)))

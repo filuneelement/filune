@@ -327,6 +327,29 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
         control.action === 'control' && control.target.id === fact.source.id && rooted(control.source.id)
         && ['KILL-01', 'KILL-08', 'HO-04'].includes(actual.policyId ?? '')
         && !controllerAttacks.some(({ fact: attack }) => attack.target.id === control.source.id))
+      const manifestedFood = input.stemReachPolicy === 'intervening-control-v1' && rooted(fact.source.id)
+        && !guards.length && !otherControl ? carriesKilling.find(({ fact: control, actual }) =>
+          control.action === 'control' && control.target.id === fact.source.id && control.source.tenGod === '食神'
+          && actual.function === 'operating' && runtime.get(control.source.id) === 'active' && rooted(control.source.id)
+          && patternBasis.effectiveManifestedYongShen.some(({ entityId }) => entityId === control.source.id)
+          && !controllerAttacks.some(({ fact: attack }) => attack.target.id === control.source.id)) : undefined
+      if (manifestedFood && feed) {
+        killingProtection.set(structuralPathKey(fact), { guard: manifestedFood, damage: [], feed, residual: true,
+          refs: [manifestedFood.fact.id, feed.fact.id, 'primary-07:L1562-L1565'] })
+        continue
+      }
+      // Primary 07 L96–100 and R-032: an independently operating, rooted and fed
+      // killing can pressure the day master even without a manifested center.
+      const independentlyFed = input.stemReachPolicy === 'intervening-control-v1'
+        && !patternBasis.effectiveManifestedYongShen.length && !guards.length && feed && rooted(fact.source.id)
+        && runtime.get(fact.source.id) === 'active' && runtime.get(fact.target.id) === 'active'
+        && !carriesKilling.some(({ fact: path }) => path.action === 'control' && path.target.id === fact.source.id
+          && ['食神', '傷官'].includes(path.source.tenGod))
+      if (independentlyFed) {
+        killingProtection.set(structuralPathKey(fact), { damage: [], feed, unopposed: true,
+          refs: [fact.id, feed.fact.id, 'primary-07:L96-L100', 'R-032'] })
+        continue
+      }
       const oldGuard = parentPaths.get(structuralPathKey(fact))?.structuralEffect?.mitigatedBy?.protectorId
       const guardStop = oldGuard && !guard && !otherControl && effectiveEvents.find(({ effect, participants }) =>
         effect === 'stopped' && participants.includes(oldGuard))
@@ -390,8 +413,8 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
         const policyId = 'killing-pressure-after-protection'
         const tail = guard?.fact.action === 'generate' ? carriesKilling.find(({ fact }) =>
           fact.action === 'generate' && fact.source.id === guard.fact.target.id && fact.target.id === path.fact.target.id) : undefined
-        const refs = guard ? [guard.fact.id, ...(tail ? [tail.fact.id] : []),
-          ...(killing.residual && killing.feed ? [killing.feed.fact.id] : [])]
+        const refs = guard ? [...new Set([guard.fact.id, ...(tail ? [tail.fact.id] : []),
+          ...(killing.residual && killing.feed ? [killing.feed.fact.id] : []), ...(killing.refs ?? [])])]
           : killing.refs ?? [...killing.damage.map(({ fact }) => fact.id), ...(killing.feed ? [killing.feed.fact.id]
             : branchDamage.paths.filter(({ damagedFunction }) => damagedFunction === 'branch_food').flatMap(({ relationRefs }) => relationRefs))]
         path.actual = resolveStructuralEffect(scope, path.fact, { ...path.actual,
@@ -481,6 +504,7 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
             .map((sourceEntityId) => ({ sourceEntityId, targetEntityId: entityId, relationRefs: [clash.id, id] })))))
     const roleEngine = evaluateRoleEngine({ scope, stems, luck, pattern: patternContext, special: patternContext.specialYongShen,
       runtime, rootStates: root.states, stemFunctionEffects, capacity,
+      recordPeriodRoles: input.stemReachPolicy === 'intervening-control-v1',
       completeNatal: ['year', 'month', 'day', 'time'].every((position) => {
         const pillar = input.natal[position as keyof JudgmentCoreInput['natal']]
         return !!pillar?.stem && !!pillar.branch
@@ -519,6 +543,16 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
     const structuralSuccess = evaluateStructuralSuccess(patternContext, roleEngine, root.states, capacity,
       root.clashed.includes(commandBranchId ?? ''), Boolean(day && input.natalCombinations !== null), disruptionRefs, resourceBasis,
       branchDamage.commandRecoveryRefs)
+    const dayRoot = root.states.find(state => state.entityId === dayId)
+    const operatingPressure = carriedPaths.filter(({ fact, actual }) => fact.target.dayMaster && fact.action === 'control'
+      && ['偏官', '正官'].includes(fact.source.tenGod) && actual.structuralEffect?.currentlyEffective)
+    const capacityBasis = input.stemReachPolicy === 'intervening-control-v1' ? {
+      dayRoot, operatingPressureRefs: operatingPressure.map(({ fact }) => fact.id),
+      support: dayRoot?.state === 'strengthened' && operatingPressure.some(({ fact }) => fact.source.tenGod === '偏官')
+        ? { conclusion: 'root_supports_bearing_killing_pressure', ruleIds: ['R-031', 'R-032', 'R-034'],
+          evidenceIds: [...dayRoot.factIds, ...dayRoot.formationIds, ...operatingPressure.map(({ fact }) => fact.id)] } : undefined,
+      adequacy: capacity?.state ?? 'undetermined',
+    } : undefined
     const effectState = { patternContext, currentRoles, conditionalByeong, capacity, rootStates: root.states, formationFacts }
     const luckEffects = buildLuckEffects(scope, luck, parentEffects,
       effectState, roleHistory, carriedPaths, originEvents.map(({ relation }) => relation), input.roleFunctionBases ?? [])
@@ -556,7 +590,7 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
         actual.structuralEffect?.blockedBy || currentRoles.some(({ functionRefs }) => functionRefs?.includes(fact.id))
         || conditionalByeong.some(({ triggerRelationFactId }) => triggerRelationFactId === fact.id)),
       rootFacts: root.facts, rootStates: root.states, roleHistory, currentRoles,
-      conditionalByeong, capacity, luckEffects: newEvents, luckEffectHistory, luckEffectStates,
+      conditionalByeong, capacity, capacityBasis, luckEffects: newEvents, luckEffectHistory, luckEffectStates,
       evidence: { hiddenStemTableRef: TABLE_REF, ruleIds: ['EX-011', 'EX-135', 'EX-133', 'EX-056'],
         resourceExcessEvidenceIds: item.resourceExcessEvidenceIds ?? [],
         overrides: command.branchPattern === '羊刃' ? [{ ruleId: 'EX-026',

@@ -26,6 +26,16 @@ Run `npm run verify:hybrid-reading -- --write` with Node 22.13+ to exercise the 
 
 With the API settings available in the server environment, run `node scripts/generate-hybrid-review.mjs path/to/input.json` to generate a private review bundle from a local `PaidReadingInput` snapshot.
 
+For the Korean 1985 specified-pillar review, first run the offline verifier with `--write`, then run:
+
+```sh
+node scripts/generate-hybrid-review.mjs --specified-evidence artifacts/hybrid/1985-specified.review-evidence.json
+```
+
+The second command makes billable requests. Set `OPENAI_API_KEY` through the local process secret environment and set `FILUNE_READING_MODEL` to an enabled Responses model that supports strict JSON Schema and the measured input size. The specified-pillar mode generates private review files under `artifacts/hybrid/live-*/`. Its period bounds are synthetic and the review must omit dates. Use the normal BirthInput command for calendar-based review.
+
+The offline verifier writes `request-sizes.dry-run.json` with measured UTF-8 HTTP body sizes using the same encoder as the provider. The review measurement uses a Mock draft, so live review size depends on the generated manuscript. `FILUNE_READING_MAX_REQUEST_BYTES` sets the per-call request limit and defaults to 2,000,000 bytes. Each run allows two drafts and up to two semantic reviews, with output caps of 24,000 and 6,000 tokens per respective call. Account input limits, actual token usage and cost still depend on the configured model and its rates.
+
 ## Japanese municipality data
 
 `src/data/japanMunicipalities.json` contains prefecture and municipality representative coordinates derived from [Geolonia japanese-addresses-v2](https://github.com/geolonia/japanese-addresses-v2). The data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and is based on the Japan Digital Agency Address Base Registry.

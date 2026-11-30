@@ -68,6 +68,7 @@ export function evaluateRoleEngine(input: {
   rootStates: readonly { entityId: string; state: string; factIds: readonly string[] }[]
   capacity?: { state: string; evidenceIds: readonly string[] } | null
   completeNatal?: boolean
+  recordPeriodRoles?: boolean
   stemFunctionEffects?: readonly StemFunctionEffect[]
   paths: readonly ScopedPath[]
   coexistence?: readonly { fact: PolicyFact; actual: ActualStructuralFunction }[]
@@ -89,7 +90,9 @@ export function evaluateRoleEngine(input: {
   const add = (role: RoleKind, entityId: string, pathRefs: readonly string[], key = entityId,
     extra?: Pick<History, 'targetByeongId' | 'conditionalThreat' | 'protectedFunction'>) => {
     const roleId = recordId('structural-role', [role, entityId, key])
-    if (scope === 'natal' && !history.has(roleId)) history.set(roleId, { roleId, role, entityId, pathRefs, ...extra })
+    if ((scope === 'natal' || input.recordPeriodRoles) && !history.has(roleId)) {
+      history.set(roleId, { roleId, role, entityId, pathRefs, ...extra })
+    }
     return roleId
   }
   const current = (roleId: string, entityId: string, fn: Current['currentFunction'], pathRefs: readonly string[],
