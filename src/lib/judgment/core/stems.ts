@@ -43,10 +43,12 @@ export function generationBlockers(fact: StemRelationFact, facts: readonly StemR
 }
 
 export function resolveStemRuntime(scope: Scope, stems: readonly StemParticipant[], inherited: ReadonlyMap<string, StemRuntime>,
-  natalCombinations: readonly (readonly string[])[] = []) {
+  natalCombinations: readonly (readonly string[])[] = [], excludedPairs: readonly (readonly [string, string])[] = []) {
   const runtime = new Map(inherited)
   for (const stem of stems) if (!runtime.has(stem.id)) runtime.set(stem.id, 'active')
   const combinations: { participants: readonly string[]; effect: 'weakened' | 'stopped'; ruleId: string }[] = []
+  const eligible = (left: StemParticipant, right: StemParticipant) => combines(left, right)
+    && !excludedPairs.some(pair => pair.includes(left.id) && pair.includes(right.id))
   function apply(participants: readonly string[], effect: 'weakened' | 'stopped', ruleId: string) {
     participants.forEach((id) => runtime.set(id, effect))
     combinations.push({ participants, effect, ruleId })
@@ -61,16 +63,18 @@ export function resolveStemRuntime(scope: Scope, stems: readonly StemParticipant
   for (const [i, stem] of luck.entries()) {
     if (paired.has(stem.id) || runtime.get(stem.id) === 'stopped') continue
     const partner = luck.slice(i + 1).find((other) =>
-      !paired.has(other.id) && runtime.get(other.id) !== 'stopped' && combines(stem, other))
+      !paired.has(other.id) && runtime.get(other.id) !== 'stopped' && eligible(stem, other))
     if (!partner) continue
     apply([stem.id, partner.id], 'weakened', 'EX-053')
     paired.add(stem.id)
     paired.add(partner.id)
   }
   // Only the incoming luck stem gets a new natal pass (LK-072 / IR-01).
+  const natalOrder = { year: 0, month: 1, time: 2, day: 3, luck: 4 }
+  const natalTargets = stems.filter(stem => stem.scope === 'natal' && !stem.dayMaster)
+    .sort((a, b) => natalOrder[a.position] - natalOrder[b.position])
   for (const stem of luck.filter((item) => item.scope === scope && !paired.has(item.id) && runtime.get(item.id) === 'active')) {
-    const partner = stems.find((other) => other.scope === 'natal' && !other.dayMaster
-      && runtime.get(other.id) !== 'stopped' && combines(stem, other))
+    const partner = natalTargets.find(other => runtime.get(other.id) !== 'stopped' && eligible(stem, other))
     if (partner) apply([stem.id, partner.id], 'stopped', 'EX-052')
   }
   return { runtime, combinations }

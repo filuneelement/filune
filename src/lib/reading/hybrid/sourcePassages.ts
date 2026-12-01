@@ -47,7 +47,7 @@ export function personalityPassageRefs(dayStem: string, dayPillar: string, tenGo
   const day = DAY_PILLAR_PROFILES[dayPillar as keyof typeof DAY_PILLAR_PROFILES]
   return {
     dayStem: approvedRanges(stem?.evidenceNotes ?? [], 'personality-일주풀이', 3),
-    dayPillar: [...approvedRanges(day?.evidenceNotes ?? [], 'personality-일주풀이', 5),
+    dayPillar: [...approvedRanges(day?.evidenceNotes ?? [], 'personality-일주풀이', Number.POSITIVE_INFINITY),
       ...(dayPillar === '辛酉' ? ['personality-일주풀이:L4016-L4023'] : [])],
     tenGod: [...new Set(tenGodsPresent)].flatMap(god =>
       approvedRanges(TEN_GOD_PROFILES[god as keyof typeof TEN_GOD_PROFILES]?.evidenceNotes ?? [], 'personality-십성', 2)),
@@ -70,6 +70,16 @@ const primaryRanges: Readonly<Record<string, string>> = {
   'primary-07:L1670-L1670': 'separate local damage from the overall pattern',
   'primary-07:L99-L99': 'officer and killing can matter outside the main useful role; individual Authority exceptions take precedence',
   'primary-07:L2378-L2378': 'only for a verified pattern that requires killing to regulate the blade',
+  'primary-07:L1420-L1426': 'officer participation in peer support can condition shared standing; preserve original labels and keep actual credit separate',
+  'primary-07:L1073-L1074': 'distinguish learning support from applied skills using the evaluated root and role',
+  'primary-07:L2032-L2036': 'differentiate the expression of a useful function from the strength of its root',
+  'primary-07:L2131-L2133': 'use only the corresponding rooted or unrooted kinship function; family behavior is independent',
+  'primary-07:L2128-L2129': 'separate output, wealth roots and realized economic results',
+  'primary-07:L2185-L2188': 'consider wealth gaining a root through luck when evaluating economic opportunity',
+  'primary-07:L2149-L2149': 'resource and wealth interaction may constrain a route',
+  'primary-07:L2280-L2281': 'scope this resource and wealth interaction to the evaluated timing',
+  'primary-07:L2322-L2323': 'scope the delay mechanism to the evaluated combination',
+  'primary-07:L3130-L3130': 'do not infer realized loss from a stopped participant',
 }
 const excerptLimits: Readonly<Record<string, readonly [string, string]>> = {
   'primary-07:L1562-L1562': ['내 재주로서 난제를 해결할 수 있는', '해결사적인 기질을 가질 수도 있고'],

@@ -19,7 +19,8 @@ function verifyImports() {
   const graph = new Map()
   const personality = path.join(src, 'lib/personality') + path.sep
   const structural = ['judgment', 'canonical'].map(dir => path.join(src, 'lib', dir) + path.sep)
-  for (const file of ts.sys.readDirectory(src, ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])) {
+  for (const entry of ts.sys.readDirectory(src, ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])) {
+    const file = path.normalize(entry)
     const content = readFileSync(file, 'utf8')
     if (file.startsWith(personality)) {
       const code = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, content)
@@ -29,7 +30,8 @@ function verifyImports() {
     }
     const imports = ts.preProcessFile(content, true, /\.[cm]?jsx?$/.test(file)).importedFiles
     graph.set(file, imports.flatMap(({ fileName }) => {
-      const target = ts.resolveModuleName(fileName, file, options, ts.sys, cache).resolvedModule?.resolvedFileName
+      const filename = ts.resolveModuleName(fileName, file, options, ts.sys, cache).resolvedModule?.resolvedFileName
+      const target = filename && path.normalize(filename)
       return target?.startsWith(src + path.sep) ? [target] : []
     }))
   }

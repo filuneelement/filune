@@ -26,6 +26,8 @@ function check(id, test) {
 
 try {
   const { runJudgmentCore } = await server.ssrLoadModule('/src/lib/judgment/core/luckScope.ts')
+  const { scopeEvidence } = await server.ssrLoadModule('/src/lib/reading/hybrid/evidence.ts')
+  const { assessedBalance } = await server.ssrLoadModule('/src/lib/reading/hybrid/personalityRefinement.ts')
   const run = (natal, natalPolicyEvidence = [], options = {}) => runJudgmentCore({
     executionId: 'p12', natal, natalValidity: validity, natalCombinations: [], natalPolicyEvidence, luck: [], ...options,
   })
@@ -102,6 +104,11 @@ try {
     assert.equal(assertPolicy(excess, 'RES-01', 'favorable').flowConstraint, 'excessive_resource_and_day')
     assert.equal(assertPolicy(excess, 'RES-01', 'favorable').function, 'reduced')
     assertPolicy(excess, 'RES-07', 'favorable_candidate')
+    const balance = snapshot => assessedBalance(scopeEvidence(snapshot, '甲', '男性'))
+    assert.ok(balance(natal).some(item => item.actorId === 'resource' && item.kind === 'deficiency'))
+    assert.ok(balance(excess).some(item => item.actorId === 'resource' && item.kind === 'excess'
+      && item.ids.includes('dm-excessive_resource_and_day')))
+    assert.deepEqual(balance(run({ ...resource, year: output })[0]), [])
   })
 
   check('FOOD-T1', () => {
@@ -148,6 +155,9 @@ try {
     const natal = { ...food, year: robber }
     const [excess] = run(natal, [proof('food', 'excessive_food')])
     assertPolicy(excess, 'FOOD-07', 'favorable_candidate')
+    assert.ok(assessedBalance(scopeEvidence(excess, '甲', '男性')).some(item => item.actorId === 'food' && item.kind === 'excess'
+      && item.ids.includes('food-excessive_food')))
+    assert.deepEqual(assessedBalance(scopeEvidence(run(natal)[0], '甲', '男性')), [])
     assert.equal(excess.policyRoles.byeong.length, 0)
     const [insufficient] = run(food, [], {
       natalCapacityEvidence: { state: 'output_capacity_insufficient', evidenceIds: ['reviewed-capacity'] },

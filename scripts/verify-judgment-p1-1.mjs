@@ -90,7 +90,9 @@ try {
     const [state] = run({ ...killing, year: wealthStem }, [harmful])
     direction(state, 'KILL-05', 'unfavorable')
     assert.equal(state.policyRoles.byeong[0].policyId, 'KILL-05')
-    direction(run({ ...killing, year: wealthStem }, [evidence('killing', 'excessive_killing')])[0], 'KILL-05', 'unfavorable')
+    const [reviewed] = run({ ...killing, year: wealthStem }, [evidence('killing', 'excessive_killing')])
+    direction(reviewed, 'KILL-05', 'unfavorable')
+    assert.ok(reviewed.reviewedBalance.some(item => item.actorId === 'killing' && item.kind === 'excess'))
   })
   check('KILL-T3', () => {
     const natal = { ...killing, year: wealthStem }

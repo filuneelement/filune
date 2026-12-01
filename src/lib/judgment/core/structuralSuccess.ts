@@ -22,7 +22,16 @@ export function evaluateStructuralSuccess(pattern: FinalPatternContext, roles: R
   const branchDamage = damage.filter(({ damagedFunction }) => damagedFunction.startsWith('branch_'))
   const stemDamage = damage.filter((path) => !branchDamage.includes(path))
   const essentialIds = new Set([...main.map(({ entityId }) => entityId), ...effectiveIds])
-  const severeDamage = stemDamage.some(({ state, targetEntityId, damagedFunction }) => state === 'active'
+  const fallbackRule = 'master-02:BG-022,BG-031,BG-034'
+  const survivingFallback = main.some(role => role.pathRefs.includes(fallbackRule)
+    && ['operating', 'reduced'].includes(byRoleId.get(role.roleId)?.currentFunction ?? '')
+    && roots.some(root => root.entityId === role.entityId && ['present', 'strengthened'].includes(root.state)))
+  const localFallbackStop = (target: string, kind: string, action: string) => survivingFallback
+    && kind === 'YongShen' && action === 'combine'
+    && main.some(role => role.entityId === target && role.pathRefs.includes(fallbackRule)
+      && byRoleId.get(role.roleId)?.currentFunction === 'inactive')
+  const severeDamage = stemDamage.some(({ state, targetEntityId, damagedFunction, action }) => state === 'active'
+    && !localFallbackStop(targetEntityId, damagedFunction, action)
     && (essentialIds.has(targetEntityId) || ['day_master', 'day_master_capacity', 'officer_protection', 'killing_control'].includes(damagedFunction)))
     || stemDamage.some(({ state, relationRefs }) => state === 'active' && relationRefs.some((id) => supportedResource?.stemRefs.includes(id)))
   const conflict = pattern.yongShenRelations.some(({ relationQuality }) => relationQuality === 'unfavorable_conflict' || relationQuality === 'mixed')

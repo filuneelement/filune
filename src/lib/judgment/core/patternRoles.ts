@@ -29,6 +29,7 @@ const damageFunctions = {
   'HO-03': 'officer', 'HO-05-needed': 'necessary_killing', 'HO-06': 'resource',
   'HO-supported-wealth-pressure': 'wealth',
   'PEER-05': 'day_master', 'ROB-05-harmful': 'day_master', 'PEER-06': 'wealth', 'ROB-03': 'wealth',
+  'peer-resource-controls-food': 'output',
   'BLADE-04': 'necessary_killing', 'BLADE-05': 'necessary_killing', 'BLADE-06': 'necessary_killing',
   'KILL-05': 'day_master', 'WEALTH-05': 'wealth', 'WEALTH-06': 'day_master',
   'killing-pressure-after-protection': 'day_master',

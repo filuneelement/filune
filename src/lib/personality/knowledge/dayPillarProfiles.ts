@@ -468,6 +468,8 @@ export const DAY_PILLAR_PROFILES = {
     ['non_personality_claim', 2857],
   ]),
   癸卯: profile('癸卯', '食神', '長生', 2916, [
+    ['expressionPattern', '겉으로 주장하기보다 자신의 공간과 생각을 조용히 지키는 편', '2894-2894', 'source_explicit'],
+    ['strengths', '관심 있는 이론이나 취미를 깊이 탐구하는 몰입력', '2895-2895', 'source_explicit'],
     ['corePersonality', '관심 분야에는 집중하지만 낯선 과제에서는 지속력이 빠르게 떨어짐', '2893-2899', 'source_explicit'],
     ['growthDirection', '낯선 과제에 적응할 때 과거의 비슷한 경험을 활용함', '2896-2905', 'source_synthesis'],
   ], [

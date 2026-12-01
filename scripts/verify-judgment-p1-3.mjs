@@ -57,6 +57,9 @@ try {
     const [state] = run({ ...peer, year: money })
     assert.equal(direction(state, 'PEER-06', 'unfavorable_candidate').byeongCandidate, true)
     assert.ok(state.policyRoles.byeong.some(({ damagedFunction }) => damagedFunction === 'wealth'))
+    assert.deepEqual(state.reviewedBalance, [])
+    const [reviewed] = run({ ...peer, year: money }, [proof('peer', 'peer_excess')])
+    assert.ok(reviewed.reviewedBalance.some(item => item.actorId === 'peer' && item.ids.includes('peer-peer_excess')))
   })
   check('PEER-T3', () => {
     const [state] = run({ ...peer, year: money, time: food })
@@ -84,6 +87,7 @@ try {
   check('PEER-T6', () => {
     const [state] = run({ ...peer, year: money, time: killing }, [harmfulKilling])
     assert.equal(direction(state, 'PEER-05', 'unfavorable').byeongCandidate, true)
+    assert.deepEqual(state.reviewedBalance, [])
     const [before, after] = run({ ...peer, year: money, time: food }, [], {
       luck: [luck('greatLuck', 'kill', '庚', '申', [harmfulKilling])],
     })

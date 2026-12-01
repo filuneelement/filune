@@ -9,7 +9,7 @@ const skilledSource = 'primary-07:L1562-L1565'
 /** Source-grounded interpretation records. These provide context for cited judgments. */
 export function interpretationKnowledge(evidence: {
   personality: { natal?: ReturnType<typeof buildNatalPersonality> }
-  scopes: readonly ReturnType<typeof scopeEvidence>[]
+  scopes: readonly (ReturnType<typeof scopeEvidence> & { childhood?: boolean })[]
 }) {
   const natal = evidence.personality.natal
   const personality = (natal?.facts ?? []).filter(fact => fact.sourceType === 'day_stem' || fact.sourceType === 'day_pillar'
@@ -30,6 +30,48 @@ export function interpretationKnowledge(evidence: {
         meaning: 'Read the condition of the palace together with the operating state of the related significator. The day position is the partner palace and the time position is the child palace. A family referent is conditional on the customer’s situation. A talent or source of support may be the relevant meaning in another context.' }]
     }) : []
     const structure = []
+    const burdenPaths = scope.capacityBasis?.domains ?? []
+    if (burdenPaths.some(path => path.domain !== 'output')) structure.push({
+      id: `knowledge:domain-capacity:${scope.id}`, scopeId: scope.id, basisIds: [scope.id, ...burdenPaths.map(path => path.pathRef)],
+      subject: 'capacity_by_demand', sources: ['master-04:R-031,R-032,R-034,R-035,R-036,R-038'],
+      meaning: 'Use the relative root and active relations to describe the conditions for carrying each demand. Compare reinforcement, incoming feed and mitigation. Carrying responsibility, reducing a constraint and removing its source describe different effects.' })
+    for (const item of scope.structuralInterpretation.formationFunctions ?? []) {
+      if (item.functionalChange !== 'officer_participates_in_peer_strength') continue
+      structure.push({ id: `knowledge:officer-formation:${item.formationId}:${item.entityId}`, scopeId: scope.id,
+        basisIds: [scope.id, item.formationId], subject: 'officer_and_shared_standing',
+        sources: ['primary-07:L1420-L1426', 'master-03:§37', 'authority-A:OP-Z10'],
+        meaning: 'The officer participates in building peer strength while retaining its original sign. Read standing or recognition as something that may be shared. Preserve individually confirmed functions and assess the structural grade and actual recipients independently.' })
+    }
+    const adaptive = scope.stemFacts.filter(fact => fact.action === 'generate' && fact.source.tenGod === '傷官'
+      && ['正財', '偏財'].includes(fact.target.tenGod) && scope.actualFunctions.some(item =>
+        item.relationFactId === fact.id && item.structuralEffect?.currentlyEffective))
+    if (adaptive.length) structure.push({ id: `knowledge:adaptive-wealth:${scope.id}`, scopeId: scope.id,
+      basisIds: [scope.id, ...adaptive.map(fact => fact.id)], subject: 'adaptive_economic_skill',
+      sources: ['personality-십성:L1493-L1493', 'master-02:BG-034'],
+      meaning: 'Describe economic potential through adapting an idea or improving an existing method. Use root and functional evidence to qualify execution and results. A practiced research or craft route is a separate capacity.' })
+    for (const stem of scope.stemParticipants ?? []) {
+      if (!stem.kinshipCandidates?.length) continue
+      const roles = scope.roleDecisions.filter(role => role.entityId === stem.id && ['operating', 'reduced', 'favorable'].includes(role.current?.currentFunction ?? ''))
+      const constructive = roles.filter(role => ['YongShen', 'SangShen', 'GuEung'].includes(role.role))
+      const harm = scope.damagePaths.filter(path => path.sourceEntityId === stem.id && ['active', 'weakened'].includes(path.state))
+      if (!constructive.length && !harm.length) continue
+      const grounded = stem.rootState === 'present' || stem.rootState === 'strengthened'
+      const damaged = scope.damagePaths.some(path => path.targetEntityId === stem.id && ['active', 'weakened'].includes(path.state))
+      structure.push({ id: `knowledge:kinship-function:${scope.id}:${stem.id}`, scopeId: scope.id,
+        basisIds: [scope.id, ...constructive.flatMap(role => role.pathRefs), ...harm.flatMap(path => path.relationRefs)],
+        subject: 'kinship_function_and_root', sources: [familySource, 'primary-07:L2032-L2036', 'primary-07:L2131-L2133'],
+        participantId: stem.id, referents: stem.kinshipCandidates,
+        meaning: constructive.length
+          ? grounded && !damaged ? 'The constructive role has an available root and no recorded active damage in this scope. Where palace and family context agree, help can be easier to make use of.'
+            : 'A constructive role remains, with limited support from the root or an established source of damage. Describe a limitation on benefiting from help only where the palace and family context fit.'
+          : grounded ? 'The structurally adverse path has root backing. Keep the concrete function and the relative’s actual conduct separate.'
+            : 'The structurally adverse path has limited root backing. Preserve any operating adverse effect while qualifying how persistently it can be expressed.' })
+    }
+    if (scope.childhood && (scope.stemParticipants?.some(stem => stem.scope === 'greatLuck' && ['印綬', '偏印'].includes(stem.tenGod))
+      || scope.incomingHiddenKinship?.some(item => item.referents.includes('mother'))))
+      structure.push({ id: `knowledge:childhood-resource:${scope.id}`, scopeId: scope.id, basisIds: [scope.id],
+        subject: 'childhood_learning_environment', sources: [familySource, 'primary-07:L1073-L1074'],
+        meaning: 'Compare this early period’s resources and their actual paths with the natal parents’ palaces. A hidden resource marks potential access to guidance; require an operating path before describing effective support. Separate formal guidance and receptive learning from independent research or selective learning. Use the evidence of the early period for the school-age portion.' })
     const officials = scope.structuralInterpretation?.officers ?? []
     if (officials.some(officer => officer.paths.some(path =>
       path.function === 'operating' || path.function === 'reduced' || path.block))) structure.push({
@@ -58,9 +100,31 @@ export function interpretationKnowledge(evidence: {
       subject: 'earning_environment', sources: [skilledSource, 'master-17:CL-M01', 'operator-approved:reading-standard:5.1,10'],
       meaning: 'An operating path from practiced skill to wealth provides an environment for earning through work the reader knows how to do. Describe that opening even if no separate acquisition outcome exists. Keep realized earnings, retention and sharing separate, and preserve any simultaneous work pressure.',
     })
+    const rootedBranchEarning = scope.structuralInterpretation?.rootedBranchEarning ?? []
+    if (rootedBranchEarning.length) structure.push({
+      id: `knowledge:rooted-branch-earning:${scope.id}`, scopeId: scope.id,
+      basisIds: [scope.id, ...rootedBranchEarning.flatMap(path => [...path.relationIds, ...path.rootIds])],
+      subject: 'rooted_earning_environment', sources: ['primary-07:L2128-L2129', 'primary-07:L2185-L2188', 'master-02:BG-034'],
+      meaning: 'An evaluated branch route from applied skill to rooted wealth supports the conditions for earning through economic activity or pursuing a concrete goal, even if another stem route stops. Keep any active wealth damage or feed into pressure, and require separate evidence for realized income, retention and recipients.',
+    })
+    const unrootedFallback = scope.roleDecisions.filter(role => role.role === 'YongShen'
+      && role.pathRefs.includes('master-02:BG-022,BG-031,BG-034') && role.current?.currentFunction === 'reduced'
+      && scope.rootStates.some(root => root.entityId === role.entityId && root.state === 'absent'))
+    if (unrootedFallback.length) structure.push({
+      id: `knowledge:unrooted-wealth:${scope.id}`, scopeId: scope.id,
+      basisIds: [scope.id, ...unrootedFallback.flatMap(role => role.current?.pathRefs ?? [])],
+      subject: 'unrooted_wealth', sources: ['primary-07:L2032-L2036', 'primary-07:L2128-L2129', 'master-02:BG-034'],
+      meaning: 'An operative output path can support skill and motivation to create a result while the lack of roots limits the conditions for obtaining it. Keep the ability, the opportunity and the realized result separate.',
+    })
     for (const event of scope.structuralInterpretation?.stoppedCombinations ?? []) {
       const participants = scope.stemParticipants.filter(stem => event.participants.includes(stem.id))
       if (participants.some(stem => ['印綬', '偏印'].includes(stem.tenGod))) {
+        if (participants.some(stem => ['正財', '偏財'].includes(stem.tenGod))) structure.push({
+          id: `knowledge:resource-wealth-stop:${event.combinationId}`, scopeId: scope.id,
+          basisIds: [scope.id, event.combinationId], subject: 'economic_activity_delay',
+          sources: ['primary-07:L2149-L2149', 'primary-07:L2280-L2281', 'primary-07:L2322-L2323', 'primary-07:L3130-L3130'],
+          meaning: 'An active resource–wealth stop can describe a condition, document, agreement or decision that delays an economic activity or a planned result. Keep those examples conditional. A restriction on this route establishes neither financial loss nor proceeds going to someone else.',
+        })
         const endedFeed = event.stoppedPaths.filter(path => path.action === 'generate'
           && participants.some(stem => stem.id === path.sourceId && ['正財', '偏財'].includes(stem.tenGod))
           && natalScope?.stemFacts.some(fact => fact.action === 'generate' && fact.source.id === path.sourceId
@@ -77,7 +141,6 @@ export function interpretationKnowledge(evidence: {
       const endedPressure = event.stoppedPaths.filter(path => natalScope?.damagePaths.some(damage =>
         damage.state === 'active' && damage.sourceEntityId === path.sourceId && damage.targetEntityId === path.targetId
         && path.action === 'control'))
-      if (!endedPressure.length) continue
       structure.push({
         id: `knowledge:combination-relief:${event.combinationId}`, scopeId: scope.id,
         basisIds: [event.combinationId, ...endedPressure.map(path => path.relationId)],
@@ -86,7 +149,9 @@ export function interpretationKnowledge(evidence: {
           damage.sourceEntityId === path.sourceId && damage.targetEntityId === path.targetId
           && damage.state === 'active')).flatMap(damage => damage.relationRefs),
         subject: 'work_and_responsibility', sources: ['primary-07:L3188-L3188'],
-        meaning: 'The effective combination already accomplished a response: using ingenuity to address the source of the established pressure. Explain the stopped incoming feed and the pressure it previously sustained when both are recorded. Independent functions stopped afterward are a separate fact. Do not infer lost talent, complete protection in every area, awarded credit or an overall grade.',
+        meaning: endedPressure.length
+          ? 'The effective combination already accomplished a response: using ingenuity to address the source of the established pressure. Explain the stopped incoming feed and the pressure it previously sustained when both are recorded. Independent functions stopped afterward are a separate fact. Do not infer lost talent, complete protection in every area, awarded credit or an overall grade.'
+          : 'The active combination supports describing an adaptive way to handle a demanding task. Separate the independent routes that stop afterward from the response itself. The mechanism gives no basis for assuming a prior pressure event, a completed external result or its recipient.',
       })
     }
     if (scope.scope === 'natal' && scope.capacityBasis?.dayRoot) structure.push({
@@ -138,8 +203,7 @@ export function interpretationKnowledge(evidence: {
       : id === 'primary-01:L176-L180' ? ['primary-01:L176-L176']
       : id === 'primary-02:L42' ? ['primary-02:L42-L42']
       : id === skilledSource ? [note.subject === 'wealth_and_work' ? 'primary-07:L1564-L1564' : 'primary-07:L1562-L1562']
-      : ['primary-05:L357-L358', 'primary-06:L265-L266', 'primary-07:L3188-L3188', 'primary-07:L1670-L1670',
-        'primary-07:L99-L99', 'primary-07:L2378-L2378'].includes(id) ? [id] : [])
+      : sourcePassages([id]).length ? [id] : [])
     refs.forEach(ref => primary.add(ref))
     return { interpretationId: note.id, passageIds: refs }
   }).filter(link => link.passageIds.length)

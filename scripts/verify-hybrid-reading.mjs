@@ -176,13 +176,24 @@ try {
   assert.equal((await generateReading(reviewEvidence, provider)).status, 'validated')
   transportMetrics['1985-specified'] = { evidenceBytes: Buffer.byteLength(JSON.stringify(reviewEvidence)),
     knowledgeBytes: Buffer.byteLength(JSON.stringify(reviewEvidence.personality)), requests: requestMetrics }
-  for (const id of ['CS-005', 'CS-126', 'CS-127', '1985']) {
-    const input = id === '1985' ? sample : { ...base, birth: birth(fixture[id].date, { known: true, value: fixture[id].time }),
+  const male = { ...base, birth: {
+    date: { year: 1985, month: 1, day: 4 }, time: { known: true, value: { hour: 9, minute: 0 } },
+    gender: '男性', timeCorrectionMode: 'longitude',
+    birthplace: { code: 'KR:Seoul', countryCode: 'KR', region: '서울', city: '서울', displayName: '서울',
+      latitude: 37.5665, longitude: 126.978, timezone: 'Asia/Seoul', standardMeridian: 135 },
+  } }
+  const female = { ...sample, birth: { ...sample.birth, time: { known: true, value: { hour: 14, minute: 22 } } } }
+  const cases = { '1985': sample, '1985-female': female, '1985-male': male }
+  for (const id of ['CS-005', 'CS-126', 'CS-127', ...Object.keys(cases)]) {
+    const input = cases[id] ?? { ...base, birth: birth(fixture[id].date, { known: true, value: fixture[id].time }),
       referenceTime: id === 'CS-126' ? '2027-07-15T00:00:00Z' : '2027-01-15T00:00:00Z' }
     const evidence = buildReadingEvidence(input)
     assert.ok(evidence.interpretationKnowledge.personality.some(item => item.type === 'day_pillar'))
     assert.ok(evidence.scopes.some(scope => scope.scope === 'natal'))
     assert.ok(!Object.hasOwn(evidence, 'birthInput'))
+    assert.ok(evidence.personality.refinement.tenGods.every(item => !item.excessEvidenceRefs.length))
+    if (id === '1985-male') assert.ok(evidence.personality.refinement.resourceAbsence)
+    if (id === '1985-female') assert.equal(evidence.personality.refinement.resourceAbsence, undefined)
     for (const locale of ['ko', 'ja', 'en']) {
       requestMetrics = locale === 'ko' ? {} : undefined
       const result = await generateReading({ ...evidence, locale }, provider)
@@ -243,7 +254,7 @@ try {
   assert.equal(JSON.parse(stored.attempt_history).length, 1)
   await save('metrics.mock.json', JSON.stringify(metrics, null, 2))
   await save('request-sizes.dry-run.json', JSON.stringify(transportMetrics, null, 2))
-  console.log('Hybrid mock: 12 manuscripts, two semantic rejection attempts, SQLite publication, concurrent claims, authorization and replay verified.')
+  console.log(`Hybrid mock: ${Object.keys(metrics).length} manuscripts, two semantic rejection attempts, SQLite publication, concurrent claims, authorization and replay verified.`)
   console.log('Calendar:', Object.fromEntries(Object.entries(assessed.chart.pillars).map(([key, value]) => [key, value.value?.ganZhi ?? value.status])))
   console.log('Evidence bytes:', Buffer.byteLength(JSON.stringify(assessed)))
 } finally {

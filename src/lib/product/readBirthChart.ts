@@ -53,6 +53,7 @@ export interface BirthReadingOptions {
   monthlyWindowStart?: InternalReadingInput['monthlyWindowStart']
   dailyLuck?: InternalReadingInput['dailyLuck']
   stemReachPolicy?: NonNullable<InternalReadingInput['judgmentCoreEvidence']>['stemReachPolicy']
+  includeChildhoodDaewoon?: boolean
   workStudyTargets?: readonly WorkStudyTarget[] | ((scopes: ReadingJudgmentResult['judgmentCore']) => readonly WorkStudyTarget[])
 }
 
@@ -234,6 +235,16 @@ export function evaluateBirthReading(birth: BirthInput, options: BirthReadingOpt
   })
 
   const adjacent = productScope === 'premium' ? evaluateAdjacentDaewoon(birth, judgment, options.stemReachPolicy) : []
+  const great = judgment.canonical.greatLuck
+  const childhoodEnd = Date.UTC(birth.date.year + 20, birth.date.month - 1, birth.date.day)
+  const childhoodLuck = options.includeChildhoodDaewoon && great.status === 'available'
+    ? great.value.cards.filter(card => card.startInstant && Date.parse(card.startInstant) < childhoodEnd).flatMap(card => {
+      const existing = adjacent.find(item => bounds(item.snapshot.validity)?.[0] === card.startInstant)
+      const current = judgment.judgmentCore.find(item => item.scope === 'greatLuck' && item.runtimeStatus === 'resolved'
+        && bounds(item.validity)?.[0] === card.startInstant)
+      return existing ? [existing] : current && card.startInstant ? [{ snapshot: current, evaluatedAt: card.startInstant }]
+        : evaluateDaewoonCard(birth, card, options.stemReachPolicy)
+    }) : []
   const nextYear = productScope === 'premium' ? evaluateNextSewoon(birth, judgment, options.stemReachPolicy) : []
   const transitionOutcomes = adjacent.length ? [
     ...moneyOutcomeFromReading({ judgment, evaluatedLuckScopes: adjacent }),
@@ -259,7 +270,7 @@ export function evaluateBirthReading(birth: BirthInput, options: BirthReadingOpt
     relationshipOutcomes: nextYear.length ? relationshipOutcomeFromReading({ judgment, evaluatedLuckScopes: nextYear }) : relationshipOutcomes,
     ...(eventTiming && { eventTimingFacts: eventTiming.facts }),
   })
-  return { assembly, natal, judgment, personality, evaluatedLuckScopes: [...adjacent, ...nextYear], eventTiming }
+  return { assembly, natal, judgment, personality, evaluatedLuckScopes: [...adjacent, ...nextYear], childhoodLuck, eventTiming }
 }
 
 function evaluateNextSewoon(birth: BirthInput, judgment: ReadingJudgmentResult, stemReachPolicy: BirthReadingOptions['stemReachPolicy']) {
@@ -297,17 +308,20 @@ function evaluateAdjacentDaewoon(birth: BirthInput, judgment: ReadingJudgmentRes
   return [
     ...(previous?.endInstant === currentBounds[0] ? [previous] : []),
     ...(next?.startInstant === currentBounds[1] ? [next] : []),
-  ].flatMap(card => {
-    const { startInstant, endInstant } = card
-    if (!startInstant || !endInstant) return []
-    const result = runInternalReading({
-      ...birthReadingContext(startInstant), birth, executionId: 'product-adjacent-daewoon', daewoonOnly: true,
-      judgmentCoreEvidence: stemReachPolicy ? { stemReachPolicy } : undefined,
-    })
-    const snapshot = result.judgmentCore.find(value => value.scope === 'greatLuck' && value.runtimeStatus === 'resolved'
-      && bounds(value.validity)?.[0] === startInstant && bounds(value.validity)?.[1] === endInstant)
-    return snapshot ? [{ snapshot, evaluatedAt: startInstant }] : []
+  ].flatMap(card => evaluateDaewoonCard(birth, card, stemReachPolicy))
+}
+
+function evaluateDaewoonCard(birth: BirthInput, card: { startInstant?: string; endInstant?: string },
+  stemReachPolicy: BirthReadingOptions['stemReachPolicy']) {
+  const { startInstant, endInstant } = card
+  if (!startInstant || !endInstant) return []
+  const result = runInternalReading({
+    ...birthReadingContext(startInstant), birth, executionId: 'product-adjacent-daewoon', daewoonOnly: true,
+    judgmentCoreEvidence: stemReachPolicy ? { stemReachPolicy } : undefined,
   })
+  const snapshot = result.judgmentCore.find(value => value.scope === 'greatLuck' && value.runtimeStatus === 'resolved'
+    && bounds(value.validity)?.[0] === startInstant && bounds(value.validity)?.[1] === endInstant)
+  return snapshot ? [{ snapshot, evaluatedAt: startInstant }] : []
 }
 
 export function collectEventScopes(judgment: ReadingJudgmentResult, referenceTime: string) {

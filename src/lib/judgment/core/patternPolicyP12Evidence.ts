@@ -39,7 +39,10 @@ export function buildP12Conditions(context: FinalPatternContext, facts: readonly
       const excess = day && supplied(day.id, 'excessive_resource_and_day')
       if (excess && operating(fact)) {
         if (matchesPolicyFact(fact, 'DayGeneratesOutput')) add('excessive_resource_and_day', excess.evidenceIds)
-        if (matchesPolicyFact(fact, 'ResourceGeneratesDay')) flowConstraint = true
+        if (matchesPolicyFact(fact, 'ResourceGeneratesDay')) {
+          flowConstraint = true
+          add('excessive_resource_and_day', excess.evidenceIds)
+        }
       }
       if (matchesPolicyFact(fact, 'WealthControlsResource')) {
         const imbalance = supplied(fact.target.id, 'weak_resource_strong_wealth')

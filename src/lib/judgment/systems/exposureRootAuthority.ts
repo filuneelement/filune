@@ -83,6 +83,9 @@ export function exposureRootAuthority(sources: ExposureRootSources) {
   // 25-7 5-1/5-2 identify the effective earth resource and metal peer
   // relative to 辛. These establish the branch main only, not a full row.
   const branchMainObservations = [
+    // C-3 identifies 卯 as 食神 relative to the 癸 day master in CS-109.
+    { branch: '卯', hiddenStem: '乙', evidenceIds: [receipt('C', 'C-3.', 'I-04-2',
+      '卯 식신 + 亥卯未 삼합(목 강화) 통관', 'branch-main:卯')] },
     { branch: '未', hiddenStem: '己', evidenceIds: [receipt('approval', '5-1. 원국 판단', 'I-04-2',
       '未 편인(일지)·戌 정인(년지)이 子와 인접', 'branch-main:未')] },
     { branch: '酉', hiddenStem: '辛', evidenceIds: [receipt('approval', '5-2. 대운 재판정', 'I-04-1',

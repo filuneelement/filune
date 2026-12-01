@@ -57,6 +57,8 @@ export type JudgmentCoreInput = {
   natal: Partial<Record<'year' | 'month' | 'day' | 'time', ScopePillar>>
   natalValidity: Validity
   natalCombinations: readonly (readonly string[])[] | null
+  /** Review scenarios only. Excludes a named pair from new combinations while preserving observed relations. */
+  excludedLuckCombinationPairs?: readonly (readonly [string, string])[]
   unconfirmedBranchMainIds?: readonly string[]
   roleHistory?: readonly RoleHistory[]
   roleFunctionBases?: readonly RoleFunctionBasis[]
@@ -180,7 +182,7 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
     const directBranches = branches.filter((branch) => direct.includes(branch.scope))
     const provisional = provisionalPattern(id, scope, command, stems, previousHistory, previousRuntime, validity)
     const resolved = day && input.natalCombinations !== null
-      ? resolveStemRuntime(scope, directStems, previousRuntime, input.natalCombinations)
+      ? resolveStemRuntime(scope, directStems, previousRuntime, input.natalCombinations, input.excludedLuckCombinationPairs)
       : { runtime: new Map<string, StemRuntime>(), combinations: [] }
     const { runtime, combinations } = resolved
     const effective = finalPattern(provisional, runtime)
@@ -289,9 +291,26 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
       const actual = resolveActualFunction(policy, patternBasis, relation, policyRuntime, rootEvidence,
         [...new Set(rootEvidence.flatMap(({ formationIds }) => formationIds))], validCombination,
         capacity?.evidenceIds, conditions.has('killing_removed') || conditions.has('officer_removed'))
+      // 07 L2131: indirect resource controls rooted food in a peer structure.
+      // With little root backing the contact survives with less force.
+      if (input.stemReachPolicy && !policy.policyId && patternBasis.branchPattern === '比肩'
+        && relation.action === 'control' && relation.source.tenGod === '偏印' && relation.target.tenGod === '食神'
+        && actual.function === 'operating' && rootEvidence.some(item => item.entityId === relation.target.id
+          && ['present', 'strengthened'].includes(item.state))
+        && !reachableStemFacts.some(guard => guard.action === 'control' && guard.target.id === relation.source.id
+          && ['正財', '偏財'].includes(guard.source.tenGod) && runtime.get(guard.source.id) === 'active'
+          && root.states.some(item => item.entityId === guard.source.id && ['present', 'strengthened'].includes(item.state)))) {
+        const sourceRoot = rootEvidence.find(item => item.entityId === relation.source.id)
+        const grounded = sourceRoot && ['present', 'strengthened'].includes(sourceRoot.state)
+        return { ...actual, policyId: 'peer-resource-controls-food', selectedPolicy: 'peer-resource-controls-food',
+          ruleId: 'primary-07:L2131-L2131', evidenceStatus: 'SOURCE_INFERENCE' as const, selectionReason: 'specific_conditions' as const,
+          direction: grounded ? 'unfavorable' as const : 'unfavorable_candidate' as const,
+          function: grounded ? 'operating' as const : 'reduced' as const, byeongCandidate: Boolean(grounded),
+          conditionEvidence: [relation.id, 'primary-07:L2131-L2131', ...(sourceRoot?.factIds ?? [])] }
+      }
       if (mitigated && actual.function === 'operating') return { ...actual, function: 'reduced' as const, resolutionEvidence: refs }
       if (blockedRefs.length) blocks.set(relation.id, { kind: 'required_path_blocked', evidenceRefs: blockedRefs })
-      return flowConstraint ? { ...actual, flowConstraint: 'excessive_resource_and_day' as const,
+      return flowConstraint ? { ...actual, flowConstraint: 'excessive_resource_and_day' as const, conditionEvidence: refs,
         ...(actual.function === 'operating' ? { function: 'reduced' as const } : {}) } : actual
     })
     const directIds = new Set([...directStems, ...directBranches].map(({ id }) => id))
@@ -548,6 +567,28 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
       && ['偏官', '正官'].includes(fact.source.tenGod) && actual.structuralEffect?.currentlyEffective)
     const capacityBasis = input.stemReachPolicy === 'intervening-control-v1' ? {
       dayRoot, operatingPressureRefs: operatingPressure.map(({ fact }) => fact.id),
+      seasonalBasis: dayId ? rootBasis.find(({ entityId }) => entityId === dayId)?.monthStage : undefined,
+      domains: carriedPaths.flatMap(({ fact, actual }) => {
+        if (!actual.structuralEffect?.currentlyEffective) return []
+        const { source, target, action } = fact
+        const domain = action === 'control' && target.dayMaster && source.tenGod === '偏官' ? 'killing'
+          : action === 'control' && target.dayMaster && source.tenGod === '正官' ? 'officer'
+            : action === 'control' && source.dayMaster && ['正財', '偏財'].includes(target.tenGod) ? 'wealth'
+              : action === 'generate' && source.dayMaster && ['食神', '傷官'].includes(target.tenGod) ? 'output' : undefined
+        if (!domain) return []
+        const participant = target.dayMaster ? source : target
+        const root = rootBasis.find(({ entityId }) => entityId === participant.id)
+        const feeds = carriedPaths.filter(path => path.fact.target.id === participant.id && path.fact.action === 'generate'
+          && !path.fact.source.dayMaster && path.actual.structuralEffect?.currentlyEffective)
+        const support = carriedPaths.filter(path => path.fact.target.dayMaster && path.fact.action === 'generate'
+          && path.actual.structuralEffect?.currentlyEffective)
+        return [{ domain, participantId: participant.id, pathRef: fact.id, currentFunction: actual.function, root,
+          daySupportRefs: support.map(path => path.fact.id), feedRefs: feeds.map(path => path.fact.id),
+          mitigation: actual.structuralEffect.mitigatedBy,
+          bearingBasis: dayRoot?.state === 'strengthened' ? 'reinforced_day_root'
+            : dayRoot?.state === 'present' ? 'day_root_available' : 'day_root_unavailable_or_weakened',
+          ruleId: { killing: 'R-034', officer: 'R-035', wealth: 'R-036', output: 'R-038' }[domain] }]
+      }),
       support: dayRoot?.state === 'strengthened' && operatingPressure.some(({ fact }) => fact.source.tenGod === '偏官')
         ? { conclusion: 'root_supports_bearing_killing_pressure', ruleIds: ['R-031', 'R-032', 'R-034'],
           evidenceIds: [...dayRoot.factIds, ...dayRoot.formationIds, ...operatingPressure.map(({ fact }) => fact.id)] } : undefined,
@@ -591,6 +632,23 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
         || conditionalByeong.some(({ triggerRelationFactId }) => triggerRelationFactId === fact.id)),
       rootFacts: root.facts, rootStates: root.states, roleHistory, currentRoles,
       conditionalByeong, capacity, capacityBasis, luckEffects: newEvents, luckEffectHistory, luckEffectStates,
+      reviewedBalance: carriedEvidence.flatMap(item => {
+        if (item.condition !== 'peer_excess' && item.condition !== 'excessive_killing') return []
+        const damage = carriedPaths.find(({ fact, actual }) => fact.source.id === item.entityId
+          && (!item.relatedEntityId || fact.target.id === item.relatedEntityId)
+          && actual.structuralEffect?.currentlyEffective
+          && (item.condition === 'peer_excess' ? actual.policyId === 'PEER-06' && actual.byeongCandidate
+            : fact.target.dayMaster && fact.action === 'control'))
+        if (!damage) return []
+        // A killing pressure policy can be attached to the wealth feed that sustains the actual attack.
+        const confirmation = item.condition === 'excessive_killing' && carriedPaths.find(({ fact, actual }) =>
+          (fact.id === damage.fact.id || fact.target.id === item.entityId && fact.action === 'generate')
+          && actual.structuralEffect?.currentlyEffective && functionDamageEstablished(actual)
+          && actual.conditionEvidence?.some(ref => item.evidenceIds.includes(ref)))
+        if (item.condition === 'excessive_killing' && !confirmation) return []
+        return [{ actorId: item.entityId, kind: 'excess' as const,
+          ids: [...new Set([damage.fact.id, ...(confirmation ? [confirmation.fact.id] : []), ...item.evidenceIds])] }]
+      }),
       evidence: { hiddenStemTableRef: TABLE_REF, ruleIds: ['EX-011', 'EX-135', 'EX-133', 'EX-056'],
         resourceExcessEvidenceIds: item.resourceExcessEvidenceIds ?? [],
         overrides: command.branchPattern === '羊刃' ? [{ ruleId: 'EX-026',

@@ -1,13 +1,15 @@
 import { calculateEightCharWithoutBirthTime } from '../../calculateEightChar'
 import type { BirthInput } from '../../canonical/types'
 import { calculateTenGod } from '../../dayRelationships'
+import { HIDDEN_STEM_ROLE_TABLE } from '../../hiddenStemRoleTable'
 import type { LuckScopeState } from '../../judgment/core/luckScope'
-import { significators } from '../../outcome/relationship/relationshipOutcome'
 import { evaluateBirthReading, type BirthReadingOptions } from '../../product/readBirthChart'
-import type { EarthlyBranch } from '../../twelveStages'
+import { calculateTwelveStage, type EarthlyBranch, type HeavenlyStem } from '../../twelveStages'
 import { bounds } from '../semanticUnit'
 import { generalPeriodIntent, periodIntent } from './periodIntent'
 import { interpretationKnowledge } from './interpretationKnowledge'
+import { primaryKinship, readingKinship } from './kinship'
+import { refinePersonality } from './personalityRefinement'
 
 export type ReadingLocale = 'ko' | 'ja' | 'en'
 const customerGoals = ['find_work', 'seek_responsibility', 'start_business', 'increase_income', 'study', 'form_relationship'] as const
@@ -20,11 +22,6 @@ export type PaidReadingInput = Pick<BirthReadingOptions, 'referenceTime' | 'mont
 const season = (branch: string) => [
   ['寅卯辰', 'wood'], ['巳午未', 'fire'], ['申酉戌', 'metal'], ['亥子丑', 'water'],
 ].find(([branches]) => branches.includes(branch))?.[1]
-
-function readingKinship(tenGod: Parameters<typeof significators>[0], gender: BirthInput['gender']) {
-  const existing = significators(tenGod, gender)
-  return gender === '男性' && ['正官', '偏官'].includes(tenGod) ? [...existing, 'child' as const] : existing
-}
 
 function judgmentReceipt<T extends { trace: unknown; provenance: unknown }>(judgment: T) {
   const { trace: _trace, provenance: _provenance, ...receipt } = judgment
@@ -54,14 +51,20 @@ export function polarity(chart: ReturnType<typeof evaluateBirthReading>['judgmen
 function routes(edges: readonly { id: string; from: string; to: string }[]) {
   const result: { participants: string[]; relationIds: string[] }[] = []
   function follow(participants: string[], relationIds: string[]) {
-    const outgoing = edges.filter(edge => edge.from === participants.at(-1))
+    const outgoing = edges.filter(edge => edge.from === participants.at(-1) && !participants.includes(edge.to))
     if (!outgoing.length && relationIds.length) result.push({ participants, relationIds })
     for (const edge of outgoing) {
-      if (!participants.includes(edge.to)) follow([...participants, edge.to], [...relationIds, edge.id])
+      follow([...participants, edge.to], [...relationIds, edge.id])
     }
   }
   for (const from of new Set(edges.map(edge => edge.from))) {
     if (!edges.some(edge => edge.to === from)) follow([from], [])
+  }
+  const covered = new Set(result.flatMap(path => path.relationIds))
+  for (const edge of edges) if (!covered.has(edge.id)) {
+    const first = result.length
+    follow([edge.from, edge.to], [edge.id])
+    for (const path of result.slice(first)) for (const id of path.relationIds) covered.add(id)
   }
   return result.map(path => ({ ...path, targetId: path.participants.at(-1)! }))
 }
@@ -131,6 +134,7 @@ export function scopeEvidence(snapshot: LuckScopeState, dayStem: string, gender:
     })),
     damageAndProtection: branchDamage.paths.filter(path => path.sourceEntityId === item.id || path.targetEntityId === item.id
       || path.protection?.entityId === item.id),
+    protectionPaths: branchDamage.protectivePaths.filter(path => path.entityId === item.id),
     relations: branchFacts.filter(relation => relation.participants.includes(item.id)).map(relation => relation.id),
     effects: branchRelationEffects.filter(effect => effect.participants.includes(item.id)),
     roots: rootFacts.filter(root => root.branchEntityId === item.id),
@@ -162,6 +166,26 @@ export function scopeEvidence(snapshot: LuckScopeState, dayStem: string, gender:
     roleDecisions, combinationDecisions, pressureResolution,
     structuralInterpretation: {
       stoppedCombinations, earningEnvironment,
+      formationFunctions: formationFacts.flatMap(formation => formation.participants.flatMap(entityId => {
+        const branch = branchContexts.find(item => item.id === entityId)
+        if (!branch?.tenGod) return []
+        const reinforcedTenGod = calculateTenGod(dayStem, formation.elementStem)
+        const mainControlRefs = (branchDamage.mainActions ?? []).filter(edge => edge.confirmed && edge.source.id === entityId).map(edge => edge.id)
+        return [{ formationId: formation.id, entityId, originalTenGod: branch.tenGod, reinforcedTenGod,
+          independentSupportRefs: branchEdges.filter(edge => edge.confirmed && edge.source.id === entityId).map(edge => edge.id),
+          mainControlRefs,
+          functionalChange: branch.tenGod === '正官' && ['比肩', '劫財'].includes(reinforcedTenGod)
+            ? 'officer_participates_in_peer_strength' : 'participates_in_formation' }]
+      })),
+      rootedBranchEarning: snapshot.scope === 'natal' ? [] : branchEdges.flatMap(feed => {
+        if (!feed.confirmed || !['正財', '偏財'].includes(feed.target.god) || !['食神', '傷官'].includes(feed.source.god)) return []
+        const rootedWealth = rootFacts.filter(root => root.branchEntityId === feed.target.id
+          && snapshot.directStems.some(stem => stem.id === root.stemEntityId && ['正財', '偏財'].includes(stem.tenGod))
+          && stemEffectiveness.some(state => state.entityId === root.stemEntityId && state.currentFunction !== 'inactive')
+          && rootStates.some(state => state.entityId === root.stemEntityId && ['present', 'strengthened'].includes(state.state)))
+        return rootedWealth.length ? [{ relationIds: [feed.id], sourceId: feed.source.id, targetId: feed.target.id,
+          rootIds: rootedWealth.map(root => root.id) }] : []
+      }),
       flowReceivers: [
         ...stemRoutes.map(route => ({
           axis: 'stem', entityId: route.targetId, receivingRelationIds: route.relationIds,
@@ -173,6 +197,23 @@ export function scopeEvidence(snapshot: LuckScopeState, dayStem: string, gender:
           relatedDamageRefs: branchDamage.paths.filter(path =>
             path.sourceEntityId === route.targetId || path.targetEntityId === route.targetId).flatMap(path => path.relationRefs),
         })),
+      ],
+      functionalConvergence: [
+        ...snapshot.directStems.flatMap(stem => {
+          const feeds = stemFacts.filter(fact => fact.target.id === stem.id && fact.action === 'generate' && active.has(fact.id))
+          if (new Set(feeds.map(feed => feed.source.id)).size < 2) return []
+          return [{ axis: 'stem', receiverId: stem.id, tenGod: stem.tenGod, incomingRefs: feeds.map(feed => feed.id),
+            root: rootStates.find(root => root.entityId === stem.id)?.state,
+            outgoing: stemFacts.filter(fact => fact.source.id === stem.id && actualById.get(fact.id)?.structuralEffect?.currentlyEffective)
+              .map(observedPath) }]
+        }),
+        ...branchContexts.flatMap(branch => {
+          const feeds = branchEdges.filter(edge => edge.confirmed && edge.target.id === branch.id)
+          if (new Set(feeds.map(feed => feed.source.id)).size < 2) return []
+          return [{ axis: 'branch', receiverId: branch.id, tenGod: branch.tenGod, incomingRefs: feeds.map(feed => feed.id),
+            outgoing: [...branchEdges, ...(branchDamage.mainActions ?? [])].filter(edge => edge.confirmed && edge.source.id === branch.id)
+              .map(edge => ({ relationId: edge.id, targetId: edge.target.id, action: edge.action })) }]
+        }),
       ],
       officers: snapshot.directStems.filter(stem => ['正官', '偏官'].includes(stem.tenGod)).map(stem => ({
         entityId: stem.id, tenGod: stem.tenGod, root: rootStates.find(root => root.entityId === stem.id),
@@ -190,13 +231,18 @@ export function scopeEvidence(snapshot: LuckScopeState, dayStem: string, gender:
     },
     byeongStatus: snapshot.roleEngine.byeongStatus, guEungStatus: snapshot.roleEngine.guEungStatus,
     resolutionPaths: snapshot.roleEngine.resolutionPaths, damagePaths: snapshot.roleEngine.damagePaths,
-    capacityBasis: snapshot.capacityBasis,
+    capacityBasis: snapshot.capacityBasis, reviewedBalance: snapshot.reviewedBalance,
     stemParticipants: snapshot.directStems.map(item => ({ ...item, kinshipCandidates: item.dayMaster ? [] : readingKinship(item.tenGod, gender),
       rootState: rootStates.find(root => root.entityId === item.id)?.state,
+      monthStage: command ? calculateTwelveStage(item.stem as HeavenlyStem, command.branch) : undefined,
+      rootStages: rootFacts.filter(root => root.stemEntityId === item.id).flatMap(root => {
+        const branch = branchContexts.find(branch => branch.id === root.branchEntityId)
+        return branch ? [{ rootId: root.id, stage: calculateTwelveStage(item.stem as HeavenlyStem, branch.branch) }] : []
+      }),
       currentFunction: stemEffectiveness.find(state => state.entityId === item.id)?.currentFunction,
       roleDecisionIds: roleDecisions.filter(role => role.entityId === item.id).map(role => role.roleId) })),
     stemFacts, actualFunctions, stemEffectiveness, formulas, combinationEffects, inheritedRoleFunctions,
-    branchContexts, branchFacts, branchRelationEffects, formationFacts, branchDamage, palace, rootStates, rootFacts,
+    branchContexts, branchFacts, branchRelationEffects, branchRuntimeStates, formationFacts, branchDamage, palace, rootStates, rootFacts,
     currentRoles, conditionalByeong, policyRoles, luckEffectStates,
     stemFlow: { routes: stemRoutes.map(path => ({ ...path,
       targetRootState: rootStates.find(root => root.entityId === path.targetId)?.state,
@@ -210,6 +256,14 @@ export function scopeEvidence(snapshot: LuckScopeState, dayStem: string, gender:
     })), edges: branchEdges.map(edge => ({ id: edge.id, sourceId: edge.source.id, targetId: edge.target.id,
       reachable: edge.reachable, confirmed: edge.confirmed, evidenceRefs: edge.evidenceRefs })) },
     season: scope === 'greatLuck' && incoming ? season(incoming.branch) : undefined,
+    incomingHiddenKinship: scope === 'greatLuck' && incoming ? HIDDEN_STEM_ROLE_TABLE[incoming.branch].flatMap(item => {
+      const tenGod = calculateTenGod(dayStem, item.stem)
+      const referents = readingKinship(tenGod, gender)
+      return referents.length ? [{ ...item, tenGod, referents, branchId: incoming.id,
+        activeRootRefs: rootFacts.filter(root => root.branchEntityId === incoming.id && root.hiddenStem === item.stem)
+          .filter(root => stemEffectiveness.some(stem => stem.entityId === root.stemEntityId && stem.currentFunction !== 'inactive'))
+          .map(root => root.id) }] : []
+    }) : undefined,
     periodIntent: ['yearlyLuck', 'monthlyLuck', 'dailyLuck'].includes(scope) && incoming ? {
       stemId: incomingStem?.id, stem: incomingStem?.stem,
       stemTenGod: incomingStem && calculateTenGod(dayStem, incomingStem.stem),
@@ -237,22 +291,27 @@ export function buildReadingEvidence(input: PaidReadingInput, dailyLuck = refere
   const { birth, locale, referenceTime, confirmedGoals, customerContext, eventContext, monthlyWindowStart } = input
   const gender = birth.gender === '女性' || birth.gender === '男性' ? birth.gender : undefined
   const goals = customerGoals.filter(goal => Array.isArray(confirmedGoals) && confirmedGoals.includes(goal))
-  const { assembly, judgment, natal, personality, evaluatedLuckScopes, eventTiming } = evaluateBirthReading({ ...birth, gender }, {
+  const { assembly, judgment, natal, personality, evaluatedLuckScopes, childhoodLuck, eventTiming } = evaluateBirthReading({ ...birth, gender }, {
     customerContext, eventContext, monthlyWindowStart, referenceTime,
-    productScope: 'premium', dailyLuck, stemReachPolicy: 'intervening-control-v1',
+    productScope: 'premium', dailyLuck, stemReachPolicy: 'intervening-control-v1', includeChildhoodDaewoon: true,
   })
   const { canonical } = judgment
   const day = canonical.chart.pillars.day
   if (day.status !== 'confirmed') throw new Error('Confirmed day required')
   const snapshots = [...judgment.judgmentCore, ...evaluatedLuckScopes.map(item => item.snapshot),
+    ...childhoodLuck.map(item => item.snapshot),
     ...(judgment.luck.monthlyWindow ?? []).flatMap(item => item.judgmentCore ? [item.judgmentCore] : [])]
   const currentScopes = new Set(judgment.judgmentCore.map(item => item.id))
+  const childhoodScopes = new Set(childhoodLuck.map(item => item.snapshot.id))
+  const adjacentScopes = new Set(evaluatedLuckScopes.map(item => item.snapshot.id))
   const scopes = [...new Map(snapshots.map(item => [item.id, item])).values()].map(snapshot => {
     const publication = assembly.temporalSnapshots?.find(item => item.id === snapshot.id)
-    const period = bounds(publication?.validity)
+    const childhood = childhoodScopes.has(snapshot.id)
+    const period = bounds(publication?.validity) ?? (childhood ? bounds(snapshot.validity) : undefined)
     const placement = snapshot.scope === 'natal' ? 'natal' : currentScopes.has(snapshot.id) ? 'current'
-      : snapshot.scope === 'monthlyLuck' ? 'evaluated_month' : period && period[1] <= canonical.context.referenceTime ? 'previous' : 'next'
-    return { ...scopeEvidence(snapshot, day.value.stem, gender), publicationPeriod: period, placement }
+      : childhood && !adjacentScopes.has(snapshot.id) ? 'childhood'
+        : snapshot.scope === 'monthlyLuck' ? 'evaluated_month' : period && period[1] <= canonical.context.referenceTime ? 'previous' : 'next'
+    return { ...scopeEvidence(snapshot, day.value.stem, gender), publicationPeriod: period, placement, childhood }
   })
   const outcomes = [...(assembly.temporalMoneyOutcomes ?? []), ...(assembly.transitionOutcomes ?? []),
     ...(assembly.temporalRelationshipOutcomes ?? []), ...(assembly.workStudyOutcomes ?? [])]
@@ -296,7 +355,14 @@ export function buildReadingEvidence(input: PaidReadingInput, dailyLuck = refere
     natalJudgments: { pattern: judgmentReceipt(judgment.natal.pattern), yongShen: judgment.natal.yongShen.map(judgmentReceipt),
       sangShen: judgment.natal.sangShen.map(judgmentReceipt), byeong: judgment.natal.byeong.judgments.map(judgmentReceipt),
       guEung: judgment.natal.guEung.roleStates },
-    personality: { natal, current: personality && 'natal' in personality ? {
+    primaryKinship: primaryKinship(gender),
+    natalHiddenKinship: natal?.occurrences.flatMap(occurrence => {
+      if (!occurrence.hiddenStemRole) return []
+      const referents = readingKinship(occurrence.canonicalTenGod, gender)
+      return referents.length ? [{ occurrenceId: occurrence.id, position: occurrence.position, stem: occurrence.stem,
+        hiddenRole: occurrence.hiddenStemRole, tenGod: occurrence.canonicalTenGod, referents }] : []
+    }),
+    personality: { natal, refinement: refinePersonality(natal, scopes), current: personality && 'natal' in personality ? {
       facts: personality.currentFacts, temporaryFacts: personality.temporaryFacts, modifiers: personality.structuralRoleModifiers,
     } : undefined },
     scopes: scopes.map(scope => ({

@@ -141,6 +141,29 @@ export function evaluateRoleEngine(input: {
       if (!currentRoles.some(({ roleId }) => roleId === id)) current(id, stem.id, basis.actual.function, [basis.fact.id])
     }
   }
+  // BG-022/BG-031. A natal wealth fallback in an unusable peer command
+  // remains distinct from a month-command manifestation.
+  if (input.recordPeriodRoles && pattern.branchPattern === '比肩' && pattern.patternMode === 'month_command_unusable'
+    && !stems.some(stem => stem.scope === 'natal' && stem.tenGod === '正官')) {
+    for (const stem of stems.filter(stem => stem.scope === 'natal' && isGod(stem.tenGod, 'wealth'))) {
+      const feeds = natalFacts.filter(fact => fact.action === 'generate' && fact.target.id === stem.id
+        && isGod(fact.source.tenGod, 'output'))
+      if (!feeds.length) continue
+      const liveFeeds = paths.filter(({ fact, actual }) => feeds.some(feed => feed.source.id === fact.source.id
+        && feed.target.id === fact.target.id && feed.action === fact.action) && actual.structuralEffect?.currentlyEffective)
+      if (scope === 'natal' && !liveFeeds.length) continue
+      const rule = 'master-02:BG-022,BG-031,BG-034'
+      const id = add('YongShen', stem.id, [rule, ...feeds.map(feed => feed.id)], 'peer_wealth_fallback')
+      const grounded = rootStates.some(root => root.entityId === stem.id && ['present', 'strengthened'].includes(root.state))
+      current(id, stem.id, runtime.get(stem.id) === 'stopped' ? 'inactive'
+        : grounded && liveFeeds.length ? 'operating' : 'reduced',
+      [rule, ...liveFeeds.map(({ fact }) => fact.id)])
+      for (const { fact } of liveFeeds) {
+        const helper = add('SangShen', fact.source.id, [rule, fact.id], 'peer_wealth_fallback')
+        if (!currentRoles.some(role => role.roleId === helper)) current(helper, fact.source.id, 'operating', [rule, fact.id])
+      }
+    }
+  }
   for (const helper of policyRoles.sangShen) {
     const basis = paths.find(({ fact }) => fact.id === helper.supportingPath[0])
     if (!basis) continue
