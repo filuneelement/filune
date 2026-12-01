@@ -263,9 +263,18 @@ function runSingleInternalReading({ birth, calculation, executionId, natalInspec
     if (matches.length === 1) activePeriods[stage] = matches[0]
   }
   const branchMainObservations = [...derived.hiddenObservations, ...derived.branchMainObservations]
-  const unconfirmedBranchMainIds = producer.entities.filter(({ part, origin, entityId }) => part === 'branch' && origin === 'natal'
-    && !branchMainObservations.some((item) => item.branchEntityId === entityId && item.role === 'main'
-      && item.assessment === 'confirmed' && !item.uncertaintyIds.length)).map(({ entityId }) => entityId)
+  const unconfirmedBranchMainIds = producer.entities.filter(({ part, origin }) => part === 'branch' && origin === 'natal').filter(entity => {
+    const documented = branchMainObservations.some(item => item.branchEntityId === entity.entityId && item.role === 'main'
+      && item.assessment === 'confirmed' && !item.uncertaintyIds.length)
+    if (!judgmentCoreEvidence?.stemReachPolicy || !entity.position) return !documented
+    if (entity.assessment !== 'confirmed') return true
+    const relation = canonical.chart.basicRelations[entity.position]
+    if (relation.status !== 'confirmed') return true
+    const canonicalMain = relation.value.relationships.mainHiddenStem
+    const documentMain = derived.authority.entries.find(entry => entry.branch === entity.value)?.roles.main
+      ?? derived.authority.branchMainObservations.find(entry => entry.branch === entity.value)?.hiddenStem
+    return !canonicalMain || !!documentMain && documentMain !== canonicalMain
+  }).map(({ entityId }) => entityId)
   const relationById = new Map(producer.relations.map((relation) => [relation.relationFactId, relation]))
   const roleFunctionBases: RoleFunctionBasis[] = [...(judgmentCoreEvidence?.roleFunctionBases ?? [])]
   for (const judgment of sangShen.judgments) {
@@ -424,6 +433,11 @@ function runSingleInternalReading({ birth, calculation, executionId, natalInspec
         period.periodId.replace('canonical-period:', '') + '/pillar' === item.canonicalPointer))],
       natalCandidates: { pattern: patternCandidates.candidates, yongShen: yongCandidates.candidates,
         sangShen: sangCandidates.candidates, byeong: natalEffects.candidates.candidates },
+      ...(judgmentCoreEvidence?.stemReachPolicy && { hiddenStemAuthority: derived.authority.entries.map(entry => ({
+        branch: entry.branch, completeness: entry.completeness, roles: entry.roles, uncertaintyIds: entry.uncertaintyIds,
+        separateMain: derived.authority.branchMainObservations.find(item => item.branch === entry.branch)?.hiddenStem,
+        excluded: derived.authority.excluded.filter(item => item.branch === entry.branch).map(item => item.hiddenStem),
+      })) }),
       evidence: [...evidenceById.values()].sort((a, b) => a.evidenceId.localeCompare(b.evidenceId)) },
   })
   return { ...reading, judgmentCore }

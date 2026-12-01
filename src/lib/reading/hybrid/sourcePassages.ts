@@ -71,6 +71,8 @@ const primaryRanges: Readonly<Record<string, string>> = {
   'primary-07:L99-L99': 'officer and killing can matter outside the main useful role; individual Authority exceptions take precedence',
   'primary-07:L2378-L2378': 'only for a verified pattern that requires killing to regulate the blade',
   'primary-07:L1420-L1426': 'officer participation in peer support can condition shared standing; preserve original labels and keep actual credit separate',
+  'primary-07:L1630-L1630': 'peer protection applies when the directed protective path operates',
+  'primary-07:L1966-L1966': 'independent protection can coexist with a competing wealth feed and resource damage',
   'primary-07:L1073-L1074': 'distinguish learning support from applied skills using the evaluated root and role',
   'primary-07:L2032-L2036': 'differentiate the expression of a useful function from the strength of its root',
   'primary-07:L2131-L2133': 'use only the corresponding rooted or unrooted kinship function; family behavior is independent',

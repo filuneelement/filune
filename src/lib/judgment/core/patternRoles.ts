@@ -53,13 +53,16 @@ const supportPolicies = ['OFF-02', 'KILL-01', 'KILL-03', 'WEALTH-01', 'WEALTH-07
   'HO-01', 'HO-02', 'HO-04', 'PEER-01', 'PEER-03', 'ROB-01', 'ROB-02', 'ROB-04', 'BLADE-01', 'BLADE-02', 'BLADE-03']
 
 export function policyRoleCandidates(scope: Scope, paths: readonly ScopedPath[], previousByeong: readonly PolicyByeongPath[],
-  effectiveCombinations: readonly CombinationHistory[], luck: StemParticipant | undefined, evidence: readonly PatternPolicyEvidence[] = []) {
+  effectiveCombinations: readonly CombinationHistory[], luck: StemParticipant | undefined, evidence: readonly PatternPolicyEvidence[] = [],
+  recordPeriodSupports = false) {
   const sangShen = paths.flatMap(({ fact, actual }) => {
     const policyId = actual.policyId
-    if (!policyId || !supportPolicies.includes(policyId) || !live({ fact, actual })) return []
+    if (!policyId || (!supportPolicies.includes(policyId) && !(recordPeriodSupports && policyId === 'OFF-01'
+      && actual.structuralEffect?.currentlyEffective)) || !live({ fact, actual })) return []
     const participants = policyId === 'RES-03' ? [fact.source, fact.target]
       : [policyId === 'KILL-03' ? fact.target : fact.source]
-    return participants.filter((stem) => stem.scope === 'natal' && actual.rootEvidence.some(({ entityId, state }) =>
+    return participants.filter((stem) => (stem.scope === 'natal' || recordPeriodSupports && policyId === 'OFF-01')
+      && actual.rootEvidence.some(({ entityId, state }) =>
       entityId === stem.id && (state === 'present' || state === 'strengthened')))
       .map(({ id }) => ({ entityId: id, status: 'candidate' as const, policyId,
         currentFunction: actual.function, supportingPath: [fact.id, ...(actual.conditionEvidence ?? [])] }))

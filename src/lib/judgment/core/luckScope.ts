@@ -151,6 +151,7 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
   let inheritedClashes: ReturnType<typeof branchRelations> = []
   let inheritedBindings: ReturnType<typeof branchRelations> = []
   let priorBranchActions: ReturnType<typeof evaluateBranchDamage>['relations'] = []
+  let priorProtectiveFormations: ReturnType<typeof formations> = []
   let parentScopeId: string | null = null
   const historicalCombinations = histories.flatMap(({ combinationHistory }) => combinationHistory)
   let chainCombinations: CombinationHistory[] = []
@@ -206,13 +207,19 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
     const branchFacts = branchRelations(id, directBranches)
     const formationFacts = formations(id, branches)
     const directBranchIds = new Set(directBranches.map(({ id }) => id))
-    // OP-Z10/11: retain the clash Fact and only attenuate its action through
-    // a formation that participates in the current comparison.
-    const branchRuntime = resolveBranchRuntime(directBranches, branchFacts,
-      formationFacts.filter(({ participants }) => participants.every(id => directBranchIds.has(id))))
+    // OP-Z10/11, OP-L01/02: a live formation can keep protecting a branch
+    // after one member leaves the set permitted to make new direct contacts.
+    const protectiveFormations = formationFacts.filter(formation =>
+      formation.participants.every(id => directBranchIds.has(id))
+      || Boolean(input.stemReachPolicy && priorProtectiveFormations.some(prior => prior.elementStem === formation.elementStem
+        && prior.kind === formation.kind && prior.participants.every(id => formation.participants.includes(id)))))
+    priorProtectiveFormations = protectiveFormations
+    const natalBranchPositions = (['year', 'month', 'day', 'time'] as const).map(position => input.natal[position]?.branch?.id)
+    const branchRuntime = resolveBranchRuntime(directBranches, branchFacts, protectiveFormations, branches,
+      input.stemReachPolicy ? natalBranchPositions : undefined)
     const carriedClashes = inheritedClashes.filter(({ participants }) => !participants.every((id) => directBranchIds.has(id)))
     const bindings = [...inheritedBindings.filter(({ participants }) => !participants.every((id) => directBranchIds.has(id))),
-      ...branchFacts.filter(({ kind }) => kind === 'six_combination')]
+      ...branchRuntime.binding]
     const currentClashes = branchFacts.filter(({ kind, id }) => kind === 'clash'
       && branchRuntime.effects.some(({ relationId, effect }) => relationId === id && effect === 'active'))
     const root = roots(id, stems, branches, branchFacts, formationFacts,
@@ -226,7 +233,7 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
     const dayId = input.natal.day?.stem?.id
     const dayRootState = root.states.find(({ entityId }) => entityId === dayId)?.state
     const branchDamage = evaluateBranchDamage(id, day, patternBasis.branchPattern, directBranches,
-      (['year', 'month', 'day', 'time'] as const).map((position) => input.natal[position]?.branch?.id),
+      natalBranchPositions,
       input.natal.month?.branch?.id, root.clashed, formationFacts, new Set(input.unconfirmedBranchMainIds),
       bindings.flatMap(({ participants }) => participants), priorBranchActions, bindings, {
         scope, facts: branchFacts, effects: branchRuntime.effects,
@@ -262,16 +269,32 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
         && runtime.get(fact.target.id) !== 'stopped' ? [[fact.target.id, actual.conditionEvidence] as const] : []))
     const contextualize = buildPolicyConditions(patternBasis, reachableStemFacts, runtime, root.states, effectiveEvents,
       carriedEvidence, capacity, bladeFacts, luckClashes, requiredResourceRefs)
+    const officerBasis = input.stemReachPolicy && ['印綬', '偏印'].includes(patternBasis.branchPattern ?? '')
+      && patternBasis.effectiveManifestedYongShen.some(stem => stem.tenGod === '正官')
+      ? { ...patternBasis, branchPattern: '正官' as const } : undefined
+    const contextualizeOfficer = officerBasis && buildPolicyConditions(officerBasis, reachableStemFacts, runtime,
+      root.states, effectiveEvents, carriedEvidence, capacity, bladeFacts, luckClashes, requiredResourceRefs)
     const parentPaths = new Map(carriedPaths.map(({ fact, actual }) => [structuralPathKey(fact), actual]))
     const blocks = new Map<string, StructuralBlock>(positionalBlocks)
     const actualFunctions = [...stemFacts, ...patternFacts].map((relation) => {
       const validCombination = relation.action === 'combine' && effectiveEvents.some((event) => matchesCombination(event, relation))
-      const { conditions, refs, rootedSource, wealthDamageRefs, blockedRefs, flowConstraint, verifiedDamage } = contextualize(relation)
+      // I-02 and 07 L849, L1942–1944: a manifested officer can be
+      // supported or attacked while the underlying branch pattern stays resource.
+      const officerPath = officerBasis && (relation.target.tenGod === '正官'
+        && officerBasis.effectiveManifestedYongShen.some(stem => stem.entityId === relation.target.id)
+        && (relation.action === 'control' && relation.source.tenGod === '傷官'
+          || relation.action === 'generate' && ['正財', '偏財'].includes(relation.source.tenGod))
+        || relation.action === 'control' && ['印綬', '偏印'].includes(relation.source.tenGod)
+          && relation.target.tenGod === '傷官' && reachableStemFacts.some(attack => attack.action === 'control'
+            && attack.source.id === relation.target.id && officerBasis.effectiveManifestedYongShen.some(officer =>
+              officer.tenGod === '正官' && officer.entityId === attack.target.id)))
+      const { conditions, refs, rootedSource, wealthDamageRefs, blockedRefs, flowConstraint, verifiedDamage } =
+        officerPath && contextualizeOfficer ? contextualizeOfficer(relation) : contextualize(relation)
       if (item.resourceExcessEvidenceIds?.length) {
         conditions.add('resource_excessive')
         refs.push(...item.resourceExcessEvidenceIds)
       }
-      const basePolicy = resolvePatternEffectPolicy(patternBasis, relation, conditions, refs)
+      const basePolicy = resolvePatternEffectPolicy(officerPath ? officerBasis : patternBasis, relation, conditions, refs)
       const peerDamage = ['PEER-06', 'ROB-03'].includes(basePolicy.policyId ?? '')
       const mitigated = peerDamage && conditions.has('protected_peer_wealth')
       const harmfulWealth = peerDamage && conditions.has('wealth_is_harmful')
@@ -511,7 +534,8 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
     carriedPaths, natalFacts)
     const luck = stems.find((stem) => scope !== 'natal' && stem.scope === scope)
     if (luck) activeLuckSources.set(periodKey, luck.id)
-    const patternRoles = policyRoleCandidates(scope, carriedPaths, previousByeong, effectiveEvents, luck, carriedEvidence)
+    const patternRoles = policyRoleCandidates(scope, carriedPaths, previousByeong, effectiveEvents, luck, carriedEvidence,
+      Boolean(input.stemReachPolicy))
     previousByeong = patternRoles.byeong
     if (scope === 'natal') natalGuEung = patternRoles.guEung
     const currentRemedies = [...patternRoles.guEung, ...natalGuEung.filter((remedy) =>
@@ -616,9 +640,13 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
       branchContexts: branches.map(({ id, branch, scope }) => {
         const position = scope === 'natal' ? (['year', 'month', 'day', 'time'] as const)
           .find(position => input.natal[position]?.branch?.id === id) : 'luck'
-        const main = HIDDEN_STEM_ROLE_TABLE[branch].find(({ role }) => role === 'main')
+        const hiddenStems = day && HIDDEN_STEM_ROLE_TABLE[branch].map(item => ({
+          ...item, tenGod: calculateTenGod(day, item.stem),
+        }))
+        const main = hiddenStems && hiddenStems.find(({ role }) => role === 'main')
         const tenGod = day && main && !input.unconfirmedBranchMainIds?.includes(id) ? calculateTenGod(day, main.stem) : undefined
-        return { id, branch, ...(position && { position }), ...(tenGod && { tenGod }) }
+        return { id, branch, ...(position && { position }), ...(tenGod && { tenGod }),
+          ...(input.stemReachPolicy && hiddenStems && { calendarHiddenStems: hiddenStems }) }
       }),
       branchRuntimeStates: branchRuntime.runtime, stemFacts, patternFacts, formulas, actualFunctions, stemFunctionEffects, stemEffectiveness,
       roleEngine, structuralSuccess, branchDamage,

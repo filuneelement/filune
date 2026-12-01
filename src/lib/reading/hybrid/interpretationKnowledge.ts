@@ -30,12 +30,40 @@ export function interpretationKnowledge(evidence: {
         meaning: 'Read the condition of the palace together with the operating state of the related significator. The day position is the partner palace and the time position is the child palace. A family referent is conditional on the customer’s situation. A talent or source of support may be the relevant meaning in another context.' }]
     }) : []
     const structure = []
+    for (const path of scope.branchDamage.paths) {
+      if (path.damagedFunction !== 'branch_resource' || !path.protection) continue
+      const guard = scope.branchContexts.find(item => item.id === path.protection?.entityId)
+      const resource = scope.palace.find(item => item.id === path.targetEntityId)
+      if (!guard || !resource?.kinshipCandidates.includes('mother')) continue
+      structure.push({ id: `knowledge:peer-resource-protection:${scope.id}:${path.sourceEntityId}`, scopeId: scope.id,
+        basisIds: [scope.id, ...path.protection.relationRefs], subject: 'active_peer_resource_protection',
+        sources: [familySource, 'primary-07:L1630-L1630', 'primary-07:L1966-L1966'],
+        meaning: 'A verified peer path mitigates the wealth attack on the resource in this period. Relate it conditionally to preserved learning, guidance or maternal support. Describe the separate formation contribution and residual limits where recorded.' })
+    }
+    if (scope.scope === 'natal' && natalScope) {
+      const mother = scope.palace.find(item => item.position === 'month' && item.kinshipCandidates.includes('mother'))
+      const guard = mother && scope.palace.find(item => ['比肩', '劫財'].includes(item.tenGod ?? '')
+        && evidence.scopes.some(period => period.scope !== 'natal' && period.branchDamage.paths.some(path =>
+          path.damagedFunction === 'branch_resource' && path.targetEntityId === mother.id && path.protection?.entityId === item.id)))
+      if (mother && guard) structure.push({
+        id: `knowledge:conditional-peer-guard:${scope.id}`, scopeId: scope.id,
+        basisIds: [scope.id, `palace:${scope.id}:${mother.id}`, `palace:${scope.id}:${guard.id}`],
+        subject: 'conditional_natal_peer_resource_protection',
+        sources: [familySource, 'primary-07:L1630-L1630', 'primary-07:L1966-L1966'],
+        meaning: 'The natal structure provides a possible peer route to protect learning or guidance. Explain only as a capacity that needs a relevant incoming pressure and an operating guard. Use dated protection records for when it actually works, and keep real family conduct open.' })
+    }
     const burdenPaths = scope.capacityBasis?.domains ?? []
     if (burdenPaths.some(path => path.domain !== 'output')) structure.push({
       id: `knowledge:domain-capacity:${scope.id}`, scopeId: scope.id, basisIds: [scope.id, ...burdenPaths.map(path => path.pathRef)],
       subject: 'capacity_by_demand', sources: ['master-04:R-031,R-032,R-034,R-035,R-036,R-038'],
       meaning: 'Use the relative root and active relations to describe the conditions for carrying each demand. Compare reinforcement, incoming feed and mitigation. Carrying responsibility, reducing a constraint and removing its source describe different effects.' })
     for (const item of scope.structuralInterpretation.formationFunctions ?? []) {
+      if (item.functionalChange === 'resource_participates_in_peer_strength') structure.push({
+        id: `knowledge:resource-formation:${item.formationId}:${item.entityId}`, scopeId: scope.id,
+        basisIds: [scope.id, item.formationId], subject: 'resource_supports_peer_formation',
+        sources: ['primary-05:L393-L394', 'primary-07:L1630-L1631', 'authority-A:OP-Z10'],
+        meaning: 'The resource contributes to the peer formation. Read the available peer help and the original learning or resource function separately. Preserve independently operating paths and any recorded obstruction.'
+      })
       if (item.functionalChange !== 'officer_participates_in_peer_strength') continue
       structure.push({ id: `knowledge:officer-formation:${item.formationId}:${item.entityId}`, scopeId: scope.id,
         basisIds: [scope.id, item.formationId], subject: 'officer_and_shared_standing',
@@ -118,6 +146,12 @@ export function interpretationKnowledge(evidence: {
     })
     for (const event of scope.structuralInterpretation?.stoppedCombinations ?? []) {
       const participants = scope.stemParticipants.filter(stem => event.participants.includes(stem.id))
+      if (scope.scope === 'natal' && participants.some(stem => ['比肩', '劫財'].includes(stem.tenGod))
+        && participants.some(stem => ['正財', '偏財'].includes(stem.tenGod) && stem.kinshipCandidates?.includes('father'))) structure.push({
+        id: `knowledge:stopped-father-wealth:${event.combinationId}`, scopeId: scope.id,
+        basisIds: [scope.id, event.combinationId], subject: 'stopped_father_wealth_function',
+        sources: [familySource, 'primary-07:L1331-L1345'],
+        meaning: 'The stopped wealth route limits independent wealth use and can qualify access to paternal support where the family context agrees. Preserve the original traits and roots. Actual losses, attribution and a relative’s actions require separate evidence.' })
       if (participants.some(stem => ['印綬', '偏印'].includes(stem.tenGod))) {
         if (participants.some(stem => ['正財', '偏財'].includes(stem.tenGod))) structure.push({
           id: `knowledge:resource-wealth-stop:${event.combinationId}`, scopeId: scope.id,

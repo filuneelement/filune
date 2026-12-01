@@ -6,8 +6,9 @@ import type { BranchPattern, RootState, Scope, ScopeRootFact, StemParticipant } 
 
 export type BranchParticipant = { id: string; branch: keyof typeof HIDDEN_STEM_ROLE_TABLE; scope: Scope }
 export type BranchRelationEffect = { relationId: string; effect: 'active' | 'mitigated'; participants: readonly string[];
+  interveningBranchIds?: readonly string[]; bindingAssessment?: 'effective' | 'separated_unresolved';
   clashBasis?: { movement: 'possible'; damage: 'protected' | 'unresolved'; protectionRefs: readonly string[];
-    reinforcementRefs: readonly string[] } }
+    reinforcementRefs: readonly string[]; protectedParticipantIds: readonly string[] } }
 export type BranchRuntimeState = { entityId: string; state: 'active' | 'bound' | 'conflicted'; relationRefs: readonly string[] }
 type BranchMainSubject = BranchParticipant & { stem: string; god: ReturnType<typeof calculateTenGod> }
 type BranchMainAction = {
@@ -56,26 +57,38 @@ export function branchRelations(scopeId: string, branches: readonly BranchPartic
 
 /** Resolves relation action separately from relation existence; harmony never deletes a clash Fact. */
 export function resolveBranchRuntime(branches: readonly BranchParticipant[], relations: ReturnType<typeof branchRelations>,
-  formed: ReturnType<typeof formations> = []) {
+  formed: ReturnType<typeof formations> = [], formationPool = branches, natalPositionIds: readonly (string | undefined)[] = []) {
+  const intervening = (participants: readonly string[]) => {
+    const positions = participants.map(id => natalPositionIds.indexOf(id)).sort((a, b) => a - b)
+    return positions.length === 2 && positions[0] >= 0 ? natalPositionIds.slice(positions[0] + 1, positions[1]) : []
+  }
+  const binding = relations.filter(relation => relation.kind === 'six_combination' && !intervening(relation.participants).length)
   const effects: BranchRelationEffect[] = relations.map((relation) => {
     const base = { relationId: relation.id, participants: relation.participants }
-    if (relation.kind !== 'clash') return { ...base, effect: 'active' }
+    if (relation.kind !== 'clash') {
+      if (relation.kind !== 'six_combination') return { ...base, effect: 'active' }
+      const between = intervening(relation.participants)
+      return { ...base, effect: 'active', interveningBranchIds: between.filter((id): id is string => !!id),
+        bindingAssessment: between.length ? 'separated_unresolved' : 'effective' }
+    }
     const participants = branches.filter(branch => relation.participants.includes(branch.id))
     const water = participants.find(branch => branch.branch === '子')
     const fire = participants.find(branch => branch.branch === '午')
     // 07 L1872–1873: 子辰 consolidates water in 子, which can attack 午.
     const reinforcement = water && fire ? formed.filter(formation => formation.kind === 'half'
       && formation.elementStem === '壬' && formation.participants.includes(water.id)
-      && branches.some(branch => branch.branch === '辰' && formation.participants.includes(branch.id))) : []
+      && formationPool.some(branch => branch.branch === '辰' && formation.participants.includes(branch.id))) : []
     const protectedParticipants = reinforcement.length && fire ? [fire.id] : relation.participants
     const intersects = (ids: readonly string[]) => ids.some(id => protectedParticipants.includes(id))
-    const protectionRefs = [
-      ...relations.filter(other => other.kind === 'six_combination' && intersects(other.participants)).map(other => other.id),
-      ...formed.filter(formation => intersects(formation.participants)).map(formation => formation.id),
+    const protection = [
+      ...binding.filter(other => intersects(other.participants)),
+      ...formed.filter(formation => intersects(formation.participants)),
     ]
+    const protectionRefs = protection.map(item => item.id)
     return { ...base, effect: protectionRefs.length ? 'mitigated' : 'active',
       clashBasis: { movement: 'possible', damage: protectionRefs.length ? 'protected' : 'unresolved',
-        protectionRefs, reinforcementRefs: reinforcement.map(formation => formation.id) } }
+        protectionRefs, protectedParticipantIds: protectedParticipants.filter(id => protection.some(item => item.participants.includes(id))),
+        reinforcementRefs: reinforcement.map(formation => formation.id) } }
   })
   const runtime: BranchRuntimeState[] = branches.map(({ id }) => {
     const applicable = effects.filter(({ participants }) => participants.includes(id))
@@ -83,11 +96,11 @@ export function resolveBranchRuntime(branches: readonly BranchParticipant[], rel
       const relation = relations.find((item) => item.id === effect.relationId)
       return relation?.kind === 'clash' || relation?.kind === 'punishment' || relation?.kind === 'break' || relation?.kind === 'harm'
     })
-    const bound = applicable.some(({ relationId }) => relations.find((item) => item.id === relationId)?.kind === 'six_combination')
+    const bound = applicable.some(({ relationId }) => binding.some(item => item.id === relationId))
     return { entityId: id, state: conflicted ? 'conflicted' as const : bound ? 'bound' as const : 'active' as const,
       relationRefs: applicable.map(({ relationId }) => relationId) }
   })
-  return { effects, runtime }
+  return { effects, runtime, binding }
 }
 
 export function formations(scopeId: string, pool: readonly BranchParticipant[]) {
@@ -279,6 +292,23 @@ export function evaluateBranchDamage(scopeId: string, dayStem: string | undefine
     }
     const refs = new Set([...unresolvedRefs, ...paths.flatMap(({ relationRefs }) => relationRefs)])
     return { paths, incomplete: [...new Set(incomplete)], protectivePaths, outputRefs, flowEdges, mainActions, relations: edges.filter(({ id }) => refs.has(id)) }
+  }
+  if (support?.includeFlowEdges && (pattern === '印綬' || pattern === '偏印')) {
+    // 07 L1630, L1957–1966: judge the wealth attack and peer protection on
+    // separate directed paths. Formation participation does not change the main stem.
+    const paths = edges.flatMap<BranchDamagePath>(attack => {
+      if (attack.action !== 'control' || attack.target.id !== commandId
+        || !['正財', '偏財'].includes(attack.source.god) || !attack.confirmed) return []
+      const guard = edges.find(edge => edge.action === 'control' && edge.confirmed && edge.target.id === attack.source.id
+        && ['比肩', '劫財'].includes(edge.source.god))
+      const relationRefs = [attack.id, ...attack.evidenceRefs, ...(guard ? [guard.id, ...guard.evidenceRefs] : [])]
+      const protection = guard && { entityId: guard.source.id, relationRefs }
+      if (protection) protectivePaths.push(protection)
+      return [{ sourceEntityId: attack.source.id, targetEntityId: commandId, damagedFunction: 'branch_resource',
+        action: 'control', state: protection ? 'weakened' : 'active', relationRefs, protection }]
+    })
+    const refs = new Set([...outputRefs, ...paths.flatMap(path => path.relationRefs)])
+    return { paths, incomplete, protectivePaths, outputRefs, flowEdges, mainActions, relations: edges.filter(edge => refs.has(edge.id)) }
   }
   if (pattern !== '食神' && pattern !== '正官') {
     return { paths: [], incomplete, protectivePaths, outputRefs, flowEdges, mainActions, relations: edges.filter(({ id }) => outputRefs.includes(id)) }

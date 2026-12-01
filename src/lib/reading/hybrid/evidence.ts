@@ -175,7 +175,9 @@ export function scopeEvidence(snapshot: LuckScopeState, dayStem: string, gender:
           independentSupportRefs: branchEdges.filter(edge => edge.confirmed && edge.source.id === entityId).map(edge => edge.id),
           mainControlRefs,
           functionalChange: branch.tenGod === '正官' && ['比肩', '劫財'].includes(reinforcedTenGod)
-            ? 'officer_participates_in_peer_strength' : 'participates_in_formation' }]
+            ? 'officer_participates_in_peer_strength'
+            : ['印綬', '偏印'].includes(branch.tenGod) && ['比肩', '劫財'].includes(reinforcedTenGod)
+              ? 'resource_participates_in_peer_strength' : 'participates_in_formation' }]
       })),
       rootedBranchEarning: snapshot.scope === 'natal' ? [] : branchEdges.flatMap(feed => {
         if (!feed.confirmed || !['正財', '偏財'].includes(feed.target.god) || !['食神', '傷官'].includes(feed.source.god)) return []
@@ -352,7 +354,9 @@ export function buildReadingEvidence(input: PaidReadingInput, dailyLuck = refere
       authority: ['A_rev179', 'A_rev180 (draft evaluator input)', 'C_rev215', 'D_rev152', '25-7_rev16'] },
     chart: canonical.chart, gender, confirmedCustomerContext: assembly.customerReadingContext, confirmedCustomerGoals: goals,
     polarity: polarity(canonical.chart, gender, scopes.find(scope => scope.scope === 'natal')),
-    natalJudgments: { pattern: judgmentReceipt(judgment.natal.pattern), yongShen: judgment.natal.yongShen.map(judgmentReceipt),
+    natalJudgments: { pattern: judgmentReceipt(judgment.natal.pattern), calendarPattern: scopes.find(scope => scope.scope === 'natal')?.patternContext.branchPattern,
+      hiddenStemAuthority: judgment.diagnostics.hiddenStemAuthority,
+      yongShen: judgment.natal.yongShen.map(judgmentReceipt),
       sangShen: judgment.natal.sangShen.map(judgmentReceipt), byeong: judgment.natal.byeong.judgments.map(judgmentReceipt),
       guEung: judgment.natal.guEung.roleStates },
     primaryKinship: primaryKinship(gender),
@@ -376,6 +380,11 @@ export function buildReadingEvidence(input: PaidReadingInput, dailyLuck = refere
         goalAssessments: scopedGoals(scope),
         scopeSupportPathIds: scope.actualFunctions.filter(item => item.structuralEffect?.currentlyEffective && item.direction === 'favorable').map(item => item.relationFactId),
         scopeInterferencePathIds: scope.actualFunctions.filter(item => item.structuralEffect?.currentlyEffective && item.direction === 'unfavorable').map(item => item.relationFactId),
+        activityRefs: scope.branchFlow.edges.filter(edge => edge.confirmed
+          && (edge.sourceId === scope.periodIntent?.branchId || edge.targetId === scope.periodIntent?.branchId)).map(edge => edge.id),
+        movementRefs: scope.branchRelationEffects.filter(effect => effect.clashBasis).map(effect => effect.relationId),
+        palaceContextIds: scope.palace.filter(palace => palace.effects.some(effect =>
+          effect.participants.includes(scope.periodIntent?.branchId ?? ''))).map(palace => palace.id),
       },
     })), outcomes, wealthAttribution, eventTiming: eventTiming?.facts ?? [], semanticUnits, factIndex,
     approvedMeanings: assembly.structuralExplanationUnits,
