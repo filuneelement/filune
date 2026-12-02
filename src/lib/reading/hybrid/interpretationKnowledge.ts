@@ -232,9 +232,12 @@ export function interpretationKnowledge(evidence: {
       const harm = scope.damagePaths.filter(path => path.sourceEntityId === stem.id && ['active', 'weakened'].includes(path.state))
       if (!constructive.length && !harm.length) continue
       const grounded = stem.rootState === 'present' || stem.rootState === 'strengthened'
+      const incomingControl = activeStemFacts.filter(fact => fact.action === 'control' && fact.target.id === stem.id)
       const damaged = scope.damagePaths.some(path => path.targetEntityId === stem.id && ['active', 'weakened'].includes(path.state))
+        || stem.currentFunction === 'reduced' && incomingControl.length > 0
       structure.push({ id: `knowledge:kinship-function:${scope.id}:${stem.id}`, scopeId: scope.id,
-        basisIds: [scope.id, ...constructive.flatMap(role => role.pathRefs), ...harm.flatMap(path => path.relationRefs)],
+        basisIds: [scope.id, ...constructive.flatMap(role => role.pathRefs), ...harm.flatMap(path => path.relationRefs),
+          ...incomingControl.map(fact => fact.id)],
         subject: 'kinship_function_and_root', sources: [familySource, 'primary-07:L2032-L2036', 'primary-07:L2131-L2133'],
         participantId: stem.id, referents: stem.kinshipCandidates,
         meaning: constructive.length

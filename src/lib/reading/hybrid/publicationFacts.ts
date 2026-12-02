@@ -1,5 +1,23 @@
 import type { ReadingEvidence } from './evidence'
 
+const branchLabels = ['자수', '축토', '인목', '묘목', '진토', '사화', '오화', '미토', '신금', '유금', '술토', '해수']
+const localizedGods = ['비견', '겁재', '식신', '상관', '정재', '편재', '정관', '편관', '정인', '편인']
+const canonicalGods = ['比肩', '劫財', '食神', '傷官', '正財', '偏財', '正官', '偏官', '印綬', '偏印']
+const branchGodClaim = new RegExp(`(${branchLabels.join('|')})\\s*(?:라는\\s*)?(${localizedGods.join('|')})`, 'gu')
+
+export function contradictoryBranchGod(text: string, periodIds: readonly string[], evidence: ReadingEvidence) {
+  for (const [claim, branch, god] of text.normalize('NFKC').matchAll(branchGodClaim)) {
+    const symbol = branches[branchLabels.indexOf(branch)]
+    const actual = new Set(evidence.scopes.filter(scope => scope.scope === 'natal' || periodIds.includes(scope.id))
+      .flatMap(scope => scope.branchContexts.filter(participant => participant.branch === symbol)
+        .flatMap(participant => participant.tenGod ? [participant.tenGod] : [])))
+    if (actual.size === 1 && [...actual][0] !== canonicalGods[localizedGods.indexOf(god)]) {
+      const expected = localizedGods[canonicalGods.indexOf([...actual][0])]
+      if (expected) return `${claim} → ${branch} ${expected}; express this in customer language.`
+    }
+  }
+}
+
 const zone = 'Asia/Seoul'
 const locales = { ko: 'ko-KR', ja: 'ja-JP', en: 'en-GB' }
 const stems = '甲乙丙丁戊己庚辛壬癸'

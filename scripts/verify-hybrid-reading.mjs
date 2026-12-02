@@ -221,9 +221,27 @@ try {
   truncateDraft = true
   const retry = await generateReading(assessed, provider)
   assert.equal(retry.status, 'validated')
-  assert.deepEqual(retry.failures, [['invalid_manuscript']])
+  assert.equal(retry.failures[0][0], 'invalid_manuscript')
+  assert.equal(JSON.parse(retry.failures[0][1]).code, 'manuscript_shape')
   assert.equal(retry.attempts, 2)
   await save('truncation-retry.mock.json', JSON.stringify(retry, null, 2))
+  let invalidLanguageInjected = false
+  const repaired = await generateReading(assessed, { ...provider, async request(...args) {
+    const [kind, , input] = args
+    const response = await provider.request(...args)
+    if (kind === 'manuscript' && !invalidLanguageInjected) {
+      invalidLanguageInjected = true
+      response.output.chapters[6].paragraphs[0].text += ' 정인'
+    } else if (kind === 'manuscript') {
+      const { feedback, repair } = JSON.parse(input)
+      assert.deepEqual(repair.chapterIds, [7])
+      assert.deepEqual(JSON.parse(feedback[1]).detail, '정인')
+      assert.equal(JSON.parse(feedback[1]).code, 'customer_language')
+    }
+    return response
+  } })
+  assert.equal(repaired.status, 'validated')
+  assert.equal(repaired.attempts, 2)
 
   db.exec(await readFile(new URL('../migrations/0001_paid_readings.sql', import.meta.url), 'utf8'))
   const env = { FILUNE_READINGS: { prepare(sql) { return { bind(...params) {

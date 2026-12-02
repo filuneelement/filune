@@ -30,6 +30,16 @@ export function writingGuide(evidence: ReadingEvidence, eligibleIds: readonly st
     use: 'Use each chapter question to select adjudicated mechanisms, then read their countereffects and recorded limits in the same scope. Reference IDs in internal paths locate evidence. Only eligibleCitationIds can be used as evidenceIds.',
     natalStructureFields: ['patternContext', 'roleDecisions', 'structuralSuccess', 'damagePaths',
       'resolutionPaths', 'branchDamage', 'capacityBasis'],
+    family: evidence.scopes.filter(scope => scope.scope === 'natal' || scope.childhood && scope.publicationPeriod)
+      .flatMap(scope => scope.structuralInterpretation.family.map(group => ({
+        scopeId: scope.id, ...group,
+        palaceCitationIds: usable(group.palaceIds.map(id => `palace:${scope.id}:${id}`)),
+        functionIds: usable(scope.stemFacts.filter(fact => group.stemIds.includes(fact.source.id)
+          || group.stemIds.includes(fact.target.id)).map(fact => fact.id)),
+        protectionAndDamageIds: usable(scope.branchDamage.paths.flatMap((path, index) =>
+          [path.sourceEntityId, path.targetEntityId, path.protection?.entityId].some(id =>
+            id && [...group.palaceIds, ...group.branchIds].includes(id)) ? [`branch-effect:${scope.id}:${index}`] : [])),
+      }))),
     chapters: chapters.map(({ id, question, assemblyChapters, topics, knowledge }) => ({
       id, question,
       semanticUnitIds: usable(evidence.semanticUnits.filter(unit =>
@@ -51,14 +61,22 @@ export function writingGuide(evidence: ReadingEvidence, eligibleIds: readonly st
           : scope.placement === 'next' && scope.scope === 'greatLuck'
             ? periods.find(prior => prior.scope === 'greatLuck' && prior.placement === 'current')?.id ?? scope.parentScopeId
             : scope.parentScopeId,
-        ...(scope.scope === 'greatLuck' && { mechanismIds: periodMechanisms.flatMap(subject => notes
-          .filter(note => note.scopeId === scope.id && note.subject === subject).map(note => note.id)) }),
+        mechanismIds: [...periodMechanisms, 'work_and_responsibility', 'economic_activity_delay',
+          'pressure_source_stopped', 'learning_support_under_pressure'].flatMap(subject => notes
+          .filter(note => note.scopeId === scope.id && note.subject === subject).map(note => note.id)),
+        stoppedPathIds: usable(scope.structuralInterpretation.stoppedCombinations.map(event => event.combinationId)),
         ...(intent?.candidates.length ? { activityCandidateId: intent.candidateId, activityRefs } : {}),
-        supportIds: usable(intent?.scopeSupportPathIds ?? []),
+        supportIds: usable([...(intent?.scopeSupportPathIds ?? []),
+          ...scope.branchDamage.protectivePaths.map((_, index) => `branch-protection:${scope.id}:${index}`),
+          ...scope.structuralInterpretation.branchEarning.flatMap(path =>
+            path.relationIds.map(id => `flow:${scope.id}:${id}`)),
+          ...scope.roleDecisions.filter(role => role.role === 'GuEung'
+            && ['operating', 'reduced'].includes(role.current?.currentFunction ?? ''))
+            .map(role => `role:${scope.id}:${role.roleId}`)]),
         interferenceIds: usable([...(intent?.scopeInterferencePathIds ?? []), ...(intent?.earningChange?.interferenceRefs ?? [])]),
         outcomeIds: usable(evidence.outcomes.filter(outcome => outcome.scopeId === scope.id).map(outcome => outcome.id)),
       }
     }),
-    periodInterpretation: 'Read the linked mechanisms together against the comparison scope: new or stopped functions, help and interference, and any residual burden. An overall grade does not decide a specific life tendency. Lead with a supported specific activity candidate where present. General candidates only supplement it. Candidate activity, confirmedCustomerGoals, goalAssessments and Outcomes answer different questions. Read goalAssessments as matched scoped effects and preserve actualAchievement. Use dated scope records to check which paths are direct, carried, stopped or unresolved.',
+    periodInterpretation: 'Lead with the consequential new or stopped function in the dated scope. Connect what the reader might pursue, the means, any supported change of setting or process, the life domain, help and resistance, and what remains possible or difficult. An activity candidate can support this interpretation; a carried economic route does not supersede a new functional change. Compare direct and carried paths with the comparison scope, and preserve residual harm and uncertainty. Candidate activity, customer goals, matched goal assessments and actual outcomes are distinct. An overall grade does not decide a specific life tendency.',
   }
 }
