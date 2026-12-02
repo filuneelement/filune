@@ -1,5 +1,4 @@
-import { buildReadingEvidence, type PaidReadingInput } from '../lib/reading/hybrid/evidence'
-import { generateReading, promptVersion, type Provider } from '../lib/reading/hybrid/generate'
+import { promptVersion, type ReadingInput } from './routerReading'
 import { openAIReadingProvider, type ReadingProviderEnv } from './openAIReading'
 
 interface Statement {
@@ -11,7 +10,7 @@ interface Env extends ReadingProviderEnv {
   FILUNE_READINGS?: { prepare(sql: string): Statement }
   FILUNE_PURCHASES?: { fetch(request: Request): Promise<Response> }
 }
-type Entitlement = { purchaseId: string; ownerId: string; product: string; paid: boolean; input: PaidReadingInput }
+type Entitlement = { purchaseId: string; ownerId: string; product: string; paid: boolean; input: ReadingInput }
 type Job = { status: string; published: string | null; reading_input: string; lease_until: number | null; runs: number }
 
 const json = (value: unknown, status = 200) => Response.json(value, {
@@ -19,7 +18,7 @@ const json = (value: unknown, status = 200) => Response.json(value, {
 })
 const generationLeaseMs = 12 * 60_000
 
-export async function servePaidReading(request: Request, env: Env, makeProvider: () => Provider = () => openAIReadingProvider(env)) {
+export async function servePaidReading(request: Request, env: Env, makeProvider: () => ReturnType<typeof openAIReadingProvider> = () => openAIReadingProvider(env)) {
   const url = new URL(request.url)
   const id = /^\/api\/paid-reading\/([A-Za-z0-9_-]{1,128})$/.exec(url.pathname)?.[1]
   if (!id) return json({ status: 'not_found' }, 404)
@@ -39,7 +38,9 @@ export async function servePaidReading(request: Request, env: Env, makeProvider:
     if (!auth.ok) return json({ status: 'unavailable' }, 503)
     const entitlement = await auth.json() as Entitlement
     if (entitlement.purchaseId !== id || !entitlement.ownerId || entitlement.paid !== true
-      || entitlement.product !== 'single-premium') return json({ status: 'not_found' }, 404)
+      || !['single-premium', 'compatibility'].includes(entitlement.product)) return json({ status: 'not_found' }, 404)
+    const requestedProduct = url.searchParams.get('product')
+    if (requestedProduct && requestedProduct !== entitlement.product) return json({ status: 'not_found' }, 404)
     const owner = entitlement.ownerId
     const read = () => db.prepare('SELECT status, published, reading_input, lease_until, runs FROM paid_readings WHERE purchase_id = ? AND owner_id = ?')
       .bind(id, owner).first<Job>()
@@ -50,7 +51,7 @@ export async function servePaidReading(request: Request, env: Env, makeProvider:
         ? 'failed' : existing?.status ?? 'pending'
       return json({ status: status === 'failed' && (existing?.runs ?? 0) >= 3 ? 'unavailable' : status })
     }
-    const input = existing ? JSON.parse(existing.reading_input) as PaidReadingInput : entitlement.input
+    const input = existing ? JSON.parse(existing.reading_input) as ReadingInput : entitlement.input
     if (!input || !['ko', 'ja', 'en'].includes(input.locale) || !Number.isFinite(Date.parse(input.referenceTime))) {
       return json({ status: 'unavailable' }, 503)
     }
@@ -72,29 +73,20 @@ export async function servePaidReading(request: Request, env: Env, makeProvider:
     try {
       const persisted = await read()
       if (!persisted) throw new Error('Missing reading input')
-      const evidence = buildReadingEvidence(JSON.parse(persisted.reading_input))
-      const result = await generateReading(evidence, provider)
+      const product = entitlement.product === 'compatibility' ? 'compatibility' : 'single-premium'
+      const result = await provider.request(product, JSON.parse(persisted.reading_input) as ReadingInput)
       const prices = [env.FILUNE_READING_INPUT_USD_PER_MILLION, env.FILUNE_READING_CACHED_INPUT_USD_PER_MILLION,
         env.FILUNE_READING_OUTPUT_USD_PER_MILLION].map(value => value?.trim() ? Number(value) : NaN)
-      const estimatedUsd = prices.every(value => Number.isFinite(value) && value >= 0) ? result.usage.reduce((total, item) =>
-        total + ((item.inputTokens - item.cachedInputTokens) * prices[0] + item.cachedInputTokens * prices[1]
-          + item.outputTokens * prices[2]) / 1_000_000, 0) : null
-      const metadata = { promptVersion, provider: provider.name, requestedModel: provider.model, locale: evidence.locale,
-        referenceTime: evidence.referenceTime, versions: evidence.versions, usage: result.usage, attempts: result.attempts,
-        failures: result.failures, estimatedUsd, prices: estimatedUsd === null ? null : prices, generatedAt: new Date().toISOString(),
-        validation: result.status }
-      if (result.status === 'validated') {
-        const reading = { locale: evidence.locale, referenceTime: evidence.referenceTime, greeting: result.manuscript.greeting,
-          chapters: result.manuscript.chapters.map(chapter => ({ id: chapter.id, subtitle: chapter.subtitle,
-            paragraphs: chapter.paragraphs.map(paragraph => paragraph.text) })) }
-        const usedIds = new Set(result.manuscript.chapters.flatMap(chapter => chapter.paragraphs.flatMap(paragraph => paragraph.evidenceIds)))
-        const audit = JSON.stringify({ metadata, manuscript: result.manuscript, characters: result.characters, evidenceUsed: {
-          semanticUnits: evidence.semanticUnits.filter(item => usedIds.has(item.id)),
-          outcomes: evidence.outcomes.filter(item => usedIds.has(item.id)),
-          personality: evidence.personality.natal?.facts.filter(item => usedIds.has(item.id)),
-          decisions: evidence.scopes.flatMap(scope => scope.actualFunctions.filter(item => usedIds.has(item.relationFactId))),
-          intents: evidence.scopes.flatMap(scope => scope.periodIntent && usedIds.has(scope.periodIntent.candidateId) ? [scope.periodIntent] : []),
-        } })
+      const usage = result.usage
+      const estimatedUsd = prices.every(total => Number.isFinite(total) && total >= 0)
+        ? ((usage.inputTokens - usage.cachedInputTokens) * prices[0] + usage.cachedInputTokens * prices[1]
+          + usage.outputTokens * prices[2]) / 1_000_000 : null
+      const metadata = { promptVersion, provider: provider.name, requestedModel: provider.model, product, locale: input.locale,
+        referenceTime: input.referenceTime, usage, estimatedUsd, generatedAt: new Date().toISOString(),
+        validation: result.output ? 'validated_format' : 'invalid_format' }
+      if (result.output) {
+        const reading = { locale: input.locale, referenceTime: input.referenceTime, ...result.output }
+        const audit = JSON.stringify({ metadata })
         const published = await db.prepare(`UPDATE paid_readings SET status = 'published', published = ?, audit = ?,
           attempt_history = json_insert(attempt_history, '$[#]', json(?)), published_at = ?, lease = NULL, lease_until = NULL
           WHERE purchase_id = ? AND owner_id = ? AND lease = ?`)

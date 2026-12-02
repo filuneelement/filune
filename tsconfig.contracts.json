@@ -1,5 +1,0 @@
-{
-  "extends": "./tsconfig.app.json",
-  "compilerOptions": { "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.contracts.tsbuildinfo" },
-  "include": ["src/lib/judgment/contracts/**/*.ts", "scripts/typecheck-judgment-contract-layer.ts"]
-}

@@ -1,8 +1,5 @@
 import type { BirthInput } from '../canonical/types'
-import type { FinalCompatibilityResult } from '../compatibility/final/assembleFinalCompatibility'
-import type { CompatibilityCustomerResultKO } from '../compatibility/customer/renderCompatibilityKo'
-import type { CompatibilityCustomerResultJA } from '../compatibility/customer/renderCompatibilityJa'
-import type { CompatibilityCustomerResultEN } from '../compatibility/customer/renderCompatibilityEn'
+import { readPurchasedResult } from './purchasedReading'
 import type { Locale } from '../../i18n'
 
 export type CompatibilityPersonInput = {
@@ -18,15 +15,17 @@ export type PrepareCompatibilityProductInput = {
   readonly referenceTime?: string
 }
 
-export type CompatibilityCustomerResult = CompatibilityCustomerResultKO
-  | CompatibilityCustomerResultJA
-  | CompatibilityCustomerResultEN
 
+type Statement = { text: string; provenanceRefs: readonly string[]; periods?: readonly { intervalLabel?: string; within?: string }[] }
+export type CompatibilityCustomerResult = {
+  headline?: string
+  sections: readonly { key: string; heading: string; statements: readonly Statement[] }[]
+  timeline: readonly { temporal: string; heading: string; within?: string; provenanceRefs: readonly string[]; statements: readonly Statement[] }[]
+}
 export type CompatibilityProductResult = {
   readonly kind: 'compatibility'
   readonly locale: Locale
   readonly referenceTime: string
-  readonly final: FinalCompatibilityResult
   readonly customerResult: CompatibilityCustomerResult
 }
 
@@ -41,49 +40,15 @@ export type CompatibilityRouteHistoryData = {
   readonly customerResult: CompatibilityCustomerResult
 }
 
-const firstExecutionId = 'compatibility:first'
-const secondExecutionId = 'compatibility:second'
 
-/** Product orchestration only: the existing public engine evaluates and assembles all compatibility semantics. */
 export async function prepareCompatibilityProductResult(input: PrepareCompatibilityProductInput): Promise<CompatibilityProductResult> {
-  if (!['ko', 'ja', 'en'].includes(input.locale)) throw new TypeError('Unsupported compatibility locale')
-
-  const referenceTime = input.referenceTime ?? new Date().toISOString()
-  const { readBirthCompatibility } = await import('./readBirthCompatibility')
-  const final = readBirthCompatibility(
-    { birth: input.first.birth, executionId: firstExecutionId },
-    { birth: input.second.birth, executionId: secondExecutionId },
-    referenceTime,
-    input.relationshipStatus === undefined ? {} : { userContext: { relationshipStatus: input.relationshipStatus } },
-  )
-
-  const displayNames = {
-    ...(input.first.name?.trim() && { [firstExecutionId]: input.first.name.trim() }),
-    ...(input.second.name?.trim() && { [secondExecutionId]: input.second.name.trim() }),
-  }
-  const rendererInput = {
-    ...final,
-    userContext: { ...final.userContext, displayNames },
-  }
-
-  let customerResult: CompatibilityCustomerResult
-  switch (input.locale) {
-    case 'ko': {
-      const { renderCompatibilityKo } = await import('../compatibility/customer/renderCompatibilityKo')
-      customerResult = renderCompatibilityKo(rendererInput)
-      break
-    }
-    case 'ja': {
-      const { renderCompatibilityJa } = await import('../compatibility/customer/renderCompatibilityJa')
-      customerResult = renderCompatibilityJa(rendererInput)
-      break
-    }
-    case 'en': {
-      const { renderCompatibilityEn } = await import('../compatibility/customer/renderCompatibilityEn')
-      customerResult = renderCompatibilityEn(rendererInput)
-      break
-    }
-  }
-
-  return { kind: 'compatibility', locale: input.locale, referenceTime: final.referenceTime, final, customerResult }
+  const id = new URLSearchParams(window.location.search).get('purchaseId')
+  if (!id) throw new Error('Compatibility purchase ID required')
+  const reading = await readPurchasedResult(id, 'compatibility', true)
+  if (!reading) throw new Error('Compatibility reading pending')
+  return { kind: 'compatibility', locale: input.locale, referenceTime: reading.referenceTime,
+    customerResult: { headline: reading.greeting, timeline: [], sections: reading.chapters.map((chapter, index) => ({
+      key: String(index), heading: chapter.subtitle,
+      statements: chapter.paragraphs.map(text => ({ text, provenanceRefs: [] })),
+    })) } }
 }

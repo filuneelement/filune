@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } 
 import type { GreatLuckGender } from './lib/calculateGreatLuck'
 import type { FourPillars, ThreePillars } from './lib/calculateEightChar'
 import LuneVisual from './components/LuneVisual'
-import type { ReadingAssembly } from './lib/reading'
 import type { Birthplace } from './lib/timeCorrection'
 import type { BirthInput } from './lib/canonical/types'
 import type { CompatibilityRouteHistoryData, CompatibilityPersonInput, CompatibilityCustomerResult } from './lib/product/prepareCompatibilityProductResult'
@@ -22,12 +21,12 @@ import {
 type PillarResult = FourPillars | ThreePillars
 
 const BasicChartResult = lazy(() => import('./components/BasicChartResult'))
+const PurchasedReading = lazy(() => import('./components/PurchasedReading'))
 const CompatibilityInput = lazy(() => import('./components/compatibility/CompatibilityInput'))
 const CompatibilityResult = lazy(() => import('./components/compatibility/CompatibilityResult'))
 
 type ResultRouteData = {
   pillars: PillarResult
-  reading?: ReadingAssembly
   name: string
   gender: string
   year: string
@@ -380,7 +379,7 @@ function App() {
         ...(interestTopic === 'work' && careerStatus && { careerStatus }),
       }
       personalResultReturnStep.current = needsTopicStatus(interestTopic) ? 5 : 4
-      window.history.pushState({ filuneResult: routeData } satisfies ResultHistoryState, '', '/result')
+      window.history.pushState({ filuneResult: routeData } satisfies ResultHistoryState, '', '/result' + window.location.search)
       setPillars(result.pillars)
       setIsResultPage(true)
       setIsTransitioning(false)
@@ -401,7 +400,7 @@ function App() {
   }
 
   function beginCompatibility() {
-    window.history.pushState({ filuneCompatibilityInput: { version: 1, kind: 'compatibility-input' } }, '', '/compatibility')
+    window.history.pushState({ filuneCompatibilityInput: { version: 1, kind: 'compatibility-input' } }, '', '/compatibility' + window.location.search)
     setCompatibilityInputMounted(true)
     setCompatibilityStatus('idle')
     setCompatibilityError('')
@@ -425,6 +424,11 @@ function App() {
   async function calculateCompatibility(first: CompatibilityPersonInput, second: CompatibilityPersonInput,
     relationshipStatus?: 'single' | 'dating' | 'partnered' | 'married') {
     if (compatibilitySubmitLock.current || compatibilityStatus === 'calculating') return
+    if (window.location.pathname.startsWith('/compatibility') && !new URLSearchParams(window.location.search).get('purchaseId')) {
+      setCompatibilityError(t.compatibility.purchaseRequired)
+      setCompatibilityStatus('error')
+      return
+    }
     compatibilitySubmitLock.current = true
     const calculationLocale = locale
     setCompatibilityStatus('calculating')
@@ -460,6 +464,9 @@ function App() {
     setIsTransitioning(true)
     await calculateAndShowResult()
   }
+
+  const purchasedId = /^\/paid-reading\/([A-Za-z0-9_-]{1,128})$/.exec(window.location.pathname)?.[1]
+  if (purchasedId) return <Suspense fallback={null}><PurchasedReading id={purchasedId} locale={locale} /></Suspense>
 
   return (
     <main>

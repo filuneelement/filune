@@ -1,9 +1,7 @@
-import type { CustomerParagraph } from './singleResultCopy'
-
 type ResultChapterProps = {
   number: number
   title: string
-  paragraphs: CustomerParagraph[]
+  paragraphs: { text: string }[]
   emphasis?: string
   callout?: string
   emptyMessage?: string
