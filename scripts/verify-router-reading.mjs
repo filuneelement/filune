@@ -34,6 +34,10 @@ try {
       assert.deepEqual(scopes.map(scope => scope.scope), ['natal', 'greatLuck', 'yearlyLuck', 'monthlyLuck', 'dailyLuck'])
       assert.equal(scopes[2].period.pillar, '丙午')
       assert.equal(chart.next.at(-1).period.pillar, '丁未')
+      assert.ok(['forward', 'reverse'].includes(chart.greatLuck.direction))
+      assert.equal(chart.greatLuck.cards.length, 8)
+      assert.equal(chart.nextYearParentGreatLuckId, scopes[1].period.id)
+      assert.ok(chart.next.every(scope => scope.period.id !== scopes[1].period.id))
       assert.notEqual(scopes[2].period.id, chart.next.at(-1).period.id)
       for (const scope of scopes) {
         const branchIds = new Set(scope.branches.map(branch => branch.id))

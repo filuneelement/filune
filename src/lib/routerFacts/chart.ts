@@ -155,9 +155,15 @@ export function buildRouterChart(birth: BirthInput, referenceTime: string) {
   const current = buildChain([activeGreat, currentYear, currentMonth, daily], at.getTime())
   const adjacent = [...new Set([great[0], great[1], great[selectedGreat - 1], great[selectedGreat + 1]])]
     .filter(period => period && period !== activeGreat).map(period => buildChain([period], Date.parse(period.from)).at(-1))
-  const next = nextYear ? buildChain([great.find(period => contains(period, Date.parse(nextYear.from))), nextYear],
-    Date.parse(nextYear.from)).slice(1) : []
+  const nextGreat = nextYear && great.find(period => contains(period, Date.parse(nextYear.from)))
+  const next = nextYear ? buildChain([nextGreat, nextYear], Date.parse(nextYear.from)).slice(1)
+    .filter(snapshot => !nextGreat || nextGreat.id !== activeGreat?.id || snapshot.period?.id !== nextGreat.id) : []
+  const greatLuck = canonical.greatLuck.status === 'available' ? {
+    status: 'available' as const, direction: canonical.greatLuck.value.direction,
+    startInstant: canonical.greatLuck.value.startInstant,
+    cards: canonical.greatLuck.value.cards.map(({ pillar, startInstant, endInstant }) => ({ pillar, startInstant, endInstant })),
+  } : canonical.greatLuck
   return { referenceTime: at.toISOString(), timezone: zone, gender: birth.gender, calendar: canonical.chart.pillars,
-    timePolicy: canonical.timePolicy, uncertainties: canonical.uncertainties, solarTerms: canonical.solarTerms,
-    current, adjacent, next }
+    timePolicy: canonical.timePolicy, uncertainties: canonical.uncertainties, solarTerms: canonical.solarTerms, greatLuck,
+    current, adjacent, next, nextYearParentGreatLuckId: nextGreat?.id }
 }
