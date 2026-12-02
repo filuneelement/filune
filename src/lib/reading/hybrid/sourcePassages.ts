@@ -57,6 +57,7 @@ export function personalityPassageRefs(dayStem: string, dayPillar: string, tenGo
 // Only reviewed general passages from examples and theory enter the payload.
 const primaryRanges: Readonly<Record<string, string>> = {
   'primary-01:L176-L176': 'root evidence; does not establish strength',
+  'primary-01:L290-L291': 'relative root strength informs capacity; assess the active support and burden paths',
   'primary-02:L42-L42': 'resource-centered structure with operating output',
   'primary-03:L19-L19': 'traditional family associations; FILUNE role and family status take precedence',
   'primary-03:L116-L116': 'palace and significator review; no event prediction',

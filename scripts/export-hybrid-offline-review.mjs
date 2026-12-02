@@ -128,7 +128,7 @@ try {
       `| 운의 일반 욕구 후보 | 0 | ${evidence.scopes.reduce((total, scope) => total + (scope.periodIntent?.generalCandidates?.length ?? 0), 0)} |`,
       `| natalJudgments 포함 | ${baseline.evidence.natalJudgments ? '예' : '아니오'} | ${evidence.natalJudgments ? '예' : '아니오'} |`,
       ...['approvedMeanings', 'outcomes', 'wealthAttribution'].map(key => `| ${key} | ${baseline.evidence[key].length} | ${evidence[key].length} |`),
-      ...['eventTiming', 'semanticUnits', 'factIndex'].map(key => `| ${key} | ${baseline.evidence[key].length} | ${evidence[key].length} |`),
+      ...['eventTiming', 'semanticUnits', 'factIndex'].map(key => `| ${key} | ${baseline.evidence[key]?.length ?? 0} | ${raw.evidence[key]?.length ?? 0} |`),
       `| 직접 연결 원문 | ${baseline.evidence.interpretationKnowledge?.sourcePassages?.length
         ?? baseline.evidence.interpretationKnowledge?.contextualSourceNotes?.flatMap(note => note.excerpts).length ?? 0} | ${knowledge.sourcePassages.length} |`,
       `| 인용 가능 ID | ${baseline.eligibleCitationIds.length} | ${raw.eligibleCitationIds.length} |`,

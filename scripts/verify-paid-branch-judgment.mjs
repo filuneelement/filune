@@ -51,6 +51,38 @@ try {
   assert.equal(mode('癸', '申', '庚', '戊').patternMode, 'combined')
   assert.equal(mode('癸', '子', '壬').branchPattern, '比肩')
   assert.equal(mode('甲', '卯', '辛').branchPattern, '羊刃')
+  const neutralCapacity = (suppliedCapacity) => runJudgmentCore({
+    executionId: 'capacity-applicability', natalValidity: validity, natalCombinations: [],
+    stemReachPolicy: 'intervening-control-v1',
+    natal: {
+      day: { stem: { id: 'day', value: '癸' }, branch: { id: 'day-branch', value: '亥' } },
+      month: { stem: { id: 'month', value: '壬' }, branch: { id: 'month-branch', value: '子' } },
+    },
+    natalCapacityEvidence: suppliedCapacity,
+    luck: [{ scope: 'greatLuck', pillar: { stem: { id: 'new', value: '壬' },
+      branch: { id: 'new-branch', value: '子' } }, validity }],
+  })
+  assert.equal(neutralCapacity()[0].capacityBasis.adequacy, 'not_applicable')
+  const [reviewed, next] = neutralCapacity({ state: 'output_capacity_insufficient', evidenceIds: ['reviewed-natal'] })
+  assert.equal(reviewed.capacityBasis.adequacy, 'output_capacity_insufficient')
+  assert.equal(next.capacityBasis.adequacy, 'not_applicable')
+  const { evaluateRoleEngine } = await load('lib/judgment/core/roleEngine')
+  const killing = { id: 'killing', stem: '己', tenGod: '偏官', scope: 'natal', position: 'month' }
+  const output = { id: 'output', stem: '甲', tenGod: '傷官', scope: 'monthlyLuck', position: 'luck' }
+  const combinationFact = { id: 'combine', source: output, target: killing, action: 'combine' }
+  const relationRoles = (direction, necessary = false) => evaluateRoleEngine({
+    scope: 'monthlyLuck', stems: [killing, output], pattern: mode('癸', '丑', '己'),
+    completeNatal: true, runtime: new Map([[killing.id, 'stopped'], [output.id, 'stopped']]), rootStates: [],
+    paths: [{ fact: combinationFact, actual: { direction, structuralEffect: { currentlyEffective: true } } }],
+    effectiveCombinations: [{ relation: combinationFact, effect: 'stopped', participants: [killing.id, output.id] }],
+    natalFacts: [], policyRoles: { sangShen: [], byeong: [], guEung: [], luckEffects: [] },
+    existingRoles: [], existingCurrent: [], conditionalByeong: [],
+    requiredControllerIds: new Set(necessary ? [killing.id] : []),
+    prior: { roleHistory: [{ roleId: 'main', role: 'YongShen', entityId: killing.id, pathRefs: [] }] },
+  })
+  assert.deepEqual(relationRoles('favorable').relievedYongShenStops, [{ entityId: killing.id, relationId: combinationFact.id }])
+  assert.ok(relationRoles('deferred').incompleteDamageChecks.includes('STOPPED_KILLING_FUNCTION_UNRESOLVED'))
+  assert.ok(relationRoles('favorable', true).damagePaths.some(path => path.targetEntityId === killing.id))
   const inputPath = option('--input')
   if (!inputPath) {
     if (process.argv.includes('--export')) throw new Error('--export requires a private --input file')
@@ -60,6 +92,22 @@ try {
     const [natal, great, annual, month, day] = evidence.scopes
     assert.deepEqual([great, annual, month, day].map(scope => scope.incomingPillar), ['戊辰', '丙午', '己亥', '己酉'])
     assert.equal(natal.patternContext.branchPattern, '印綬')
+    assert.equal(natal.structuralSuccess.stem.grade, null)
+    assert.deepEqual(natal.structuralSuccess.stem.reasonCodes, ['NO_MANIFESTED_STEM_ROLE'])
+    assert.deepEqual(natal.structuralSuccess.overall.reasonCodes, ['NO_STEM_GRADE_WITHOUT_MANIFESTATION'])
+    const request = JSON.parse(prepareReadingRequests(evidence).draft()[2])
+    assert.ok(evidence.versions.authority.every(version => !version.includes('A_rev180')))
+    assert.ok(evidence.factIndex.length)
+    assert.ok(!('factIndex' in request.evidence))
+    assert.ok(!('byeong' in request.evidence.natalJudgments))
+    assert.ok(!('guEung' in request.evidence.natalJudgments))
+    assert.deepEqual(request.evidence.scopes[0].damagePaths, natal.damagePaths)
+    assert.deepEqual(request.evidence.scopes[0].resolutionPaths, natal.resolutionPaths)
+    assert.deepEqual(request.evidence.outcomes, evidence.outcomes)
+    assert.ok(request.eligibleCitationIds.length)
+    console.log('Paid request diagnostic bytes excluded:',
+      Buffer.byteLength(JSON.stringify({ ...request.evidence, factIndex: evidence.factIndex }))
+      - Buffer.byteLength(JSON.stringify(request.evidence)))
     assert.equal(natal.palace.find(p => p.position === 'month').tenGod, '印綬')
     assert.equal(natal.palace.find(p => p.position === 'time').tenGod, '正財')
     assert.equal(evidence.natalJudgments.hiddenStemAuthority.length, 12)

@@ -1,12 +1,13 @@
 import { calculateTenGod } from '../../dayRelationships'
 import { HIDDEN_STEM_ROLE_TABLE } from '../../hiddenStemRoleTable'
-import { BREAKS, CLASHES, HARMS, WONJIN, hasGroup, hasPair, isPunishmentPair, SEASON_COMBINATIONS, SIX_COMBINATIONS, THREE_COMBINATIONS, THREE_PUNISHMENTS } from '../producers/relationCatalog'
+import { BREAKS, CLASHES, HARMS, WONJIN, hasGroup, hasPair, isHalfCombination, isPunishmentPair, SEASON_COMBINATIONS, SIX_COMBINATIONS, THREE_COMBINATIONS, THREE_PUNISHMENTS } from '../producers/relationCatalog'
 import { recordId } from '../producers/shared'
 import type { BranchPattern, RootState, Scope, ScopeRootFact, StemParticipant } from './types'
 
 export type BranchParticipant = { id: string; branch: keyof typeof HIDDEN_STEM_ROLE_TABLE; scope: Scope }
 export type BranchRelationEffect = { relationId: string; effect: 'active' | 'mitigated'; participants: readonly string[];
   interveningBranchIds?: readonly string[]; bindingAssessment?: 'effective' | 'separated_unresolved';
+  halfCombination?: { centerPresent: boolean; supportingElement: string; contribution: 'supported' | 'separated_unresolved' };
   clashBasis?: { movement: 'possible'; damage: 'protected' | 'unresolved'; protectionRefs: readonly string[];
     reinforcementRefs: readonly string[]; protectedParticipantIds: readonly string[] } }
 export type BranchRuntimeState = { entityId: string; state: 'active' | 'bound' | 'conflicted'; relationRefs: readonly string[] }
@@ -14,6 +15,7 @@ type BranchMainSubject = BranchParticipant & { stem: string; god: ReturnType<typ
 type BranchMainAction = {
   id: string; action: 'control' | 'generate'; source: BranchMainSubject; target: BranchMainSubject
   reachable: boolean; confirmed: boolean; evidenceRefs: readonly string[]
+  sourceRestrictionRefs?: readonly string[]
 }
 type BranchDamagePath = {
   sourceEntityId: string
@@ -37,6 +39,7 @@ type BranchDamageResult = {
 const sameElement = (a: string, b: string) => ['比肩', '劫財'].includes(calculateTenGod(a, b))
 const rules = [
   ['six_combination', (a: string, b: string) => hasPair(SIX_COMBINATIONS, a, b)],
+  ['half_combination', isHalfCombination],
   ['clash', (a: string, b: string) => hasPair(CLASHES, a, b)],
   ['punishment', isPunishmentPair],
   ['break', (a: string, b: string) => hasPair(BREAKS, a, b)],
@@ -66,6 +69,15 @@ export function resolveBranchRuntime(branches: readonly BranchParticipant[], rel
   const effects: BranchRelationEffect[] = relations.map((relation) => {
     const base = { relationId: relation.id, participants: relation.participants }
     if (relation.kind !== 'clash') {
+      if (relation.kind === 'half_combination') {
+        const members = branches.filter(branch => relation.participants.includes(branch.id))
+        const group = THREE_COMBINATIONS.findIndex(group => members.every(member => group.includes(member.branch)))
+        if (group >= 0) return { ...base, effect: 'active', halfCombination: {
+          centerPresent: members.some(member => member.branch === THREE_COMBINATIONS[group][1]),
+          supportingElement: ['壬', '甲', '丙', '庚'][group],
+          contribution: intervening(relation.participants).length ? 'separated_unresolved' : 'supported',
+        } }
+      }
       if (relation.kind !== 'six_combination') return { ...base, effect: 'active' }
       const between = intervening(relation.participants)
       return { ...base, effect: 'active', interveningBranchIds: between.filter((id): id is string => !!id),
@@ -149,9 +161,16 @@ export function evaluateBranchDamage(scopeId: string, dayStem: string | undefine
     const left = natalPositionIds.indexOf(source.id), right = natalPositionIds.indexOf(target.id)
     const reaches = left === -1 || right === -1 || Math.abs(left - right) === 1 || source.id === commandId || involvedFormation
     const available = !unconfirmedMainIds.has(source.id) && !unconfirmedMainIds.has(target.id)
-    const weakened = (clashed.includes(source.id) || boundIds.includes(source.id)) && !backing.length
+    const restricted = clashed.includes(source.id) || boundIds.includes(source.id)
+    const sourceRestrictionRefs = support?.facts.filter(fact => fact.participants.includes(source.id)
+      && (fact.kind === 'clash' || fact.kind === 'six_combination')).map(fact => fact.id)
+    // An established direct route can coexist with a clash or binding. Its
+    // source restriction is evidence about strength, not a second reach test.
+    const canCoexist = support?.includeFlowEdges && (left < 0 || right < 0 || Math.abs(left - right) === 1)
+    const blocked = restricted && !backing.length && !canCoexist
     return [{ id: recordId('branch-main-action', [scopeId, action, source.id, target.id]), action, source, target,
-      reachable: available && reaches, confirmed: available && reaches && !weakened,
+      reachable: available && reaches, confirmed: available && reaches && !blocked,
+      ...(restricted && sourceRestrictionRefs?.length && { sourceRestrictionRefs }),
       evidenceRefs: backing.map(({ id }) => id) }]
   }))
   const directIds = new Set(branches.map(({ id }) => id))
@@ -160,7 +179,8 @@ export function evaluateBranchDamage(scopeId: string, dayStem: string | undefine
     const backing = formed.filter(({ participants, elementStem }) =>
       participants.includes(relation.source.id) && sameElement(elementStem, relation.source.stem))
     edges.push({ ...relation,
-      confirmed: relation.reachable && (backing.length > 0 || !clashed.includes(relation.source.id) && !boundIds.includes(relation.source.id)),
+      confirmed: relation.reachable && (backing.length > 0 || !clashed.includes(relation.source.id) && !boundIds.includes(relation.source.id)
+        || Boolean(support?.includeFlowEdges && relation.confirmed)),
       evidenceRefs: backing.map(({ id }) => id),
     })
   }
@@ -203,14 +223,31 @@ export function evaluateBranchDamage(scopeId: string, dayStem: string | undefine
       unresolvedRefs.add(feed.id)
       return []
     })
+    // OP-Z03/05 and 07 L538–546: a non-central pair can reinforce a
+    // controlling element without becoming a formation or replacing the command.
+    const command = subjects.find(subject => subject.id === commandId)
+    if (command && support?.includeFlowEdges) for (const relation of support.facts) {
+      if (relation.kind !== 'half_combination' || !relation.participants.includes(commandId)) continue
+      const partner = subjects.find(subject => subject.id !== commandId && relation.participants.includes(subject.id))
+      if (!partner || unconfirmedMainIds.has(commandId) || unconfirmedMainIds.has(partner.id)) continue
+      const half = support.effects.find(effect => effect.relationId === relation.id)?.halfCombination
+      if (!half || half.centerPresent || half.contribution !== 'supported') continue
+      if (!['正財', '偏財'].includes(calculateTenGod(half.supportingElement, command.stem))) continue
+      paths.push({ sourceEntityId: partner.id, targetEntityId: commandId, damagedFunction: 'branch_killing_pressure',
+        action: 'control', state: 'weakened', relationRefs: [relation.id],
+        protection: { entityId: partner.id, relationRefs: [relation.id] } })
+    }
     const refs = new Set([...unresolvedRefs, ...paths.flatMap(({ relationRefs }) => relationRefs), ...protectivePaths.flatMap(({ relationRefs }) => relationRefs)])
     return { paths, incomplete: [...new Set(incomplete)], protectivePaths, outputRefs, flowEdges, mainActions, relations: edges.filter(({ id }) => refs.has(id)) }
   }
-  if (['比肩', '劫財', '正財', '偏財'].includes(pattern)) {
+  if (['比肩', '劫財', '正財', '偏財'].includes(pattern) || support?.includeFlowEdges && pattern === '傷官') {
     // BG-034/042 and SG-034: pressure and a verified output bridge can coexist.
     const paths = edges.flatMap<BranchDamagePath>((attack) => {
       if (attack.action !== 'control' || !['比肩', '劫財'].includes(attack.source.god)
-        || !['正財', '偏財'].includes(attack.target.god) || ![attack.source.id, attack.target.id].includes(commandId)) return []
+        || !['正財', '偏財'].includes(attack.target.god)
+        || ![attack.source.id, attack.target.id].includes(commandId) && !(pattern === '傷官'
+          && edges.some(feed => feed.confirmed && feed.action === 'generate'
+            && feed.source.id === commandId && feed.target.id === attack.target.id))) return []
       if (!attack.confirmed) {
         incomplete.push('BRANCH_PEER_WEALTH_REACH_UNRESOLVED')
         unresolvedRefs.add(attack.id)

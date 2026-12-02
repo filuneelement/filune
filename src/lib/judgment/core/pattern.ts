@@ -64,7 +64,11 @@ export function evaluateYongShenRelations(context: FinalPatternContext, facts: r
   const manifestations = context.manifestationHistory
   const effective = new Set(context.effectiveManifestedYongShen.map(({ entityId }) => entityId))
   const actualById = new Map(functions.map(actual => [actual.relationFactId, actual]))
-  const live = (id: string) => ['operating', 'reduced'].includes(actualById.get(id)?.function ?? '')
+  const live = (id: string) => {
+    const actual = actualById.get(id)
+    return actual?.structuralEffect?.currentlyEffective
+      && ['operating', 'reduced'].includes(actual.function)
+  }
   return manifestations.flatMap((a, i) => manifestations.slice(i + 1).filter((b) => !sameElement(a.stem, b.stem)).map((b) => {
     const between = ({ source, target }: StemRelationFact) =>
       source.id === a.entityId && target.id === b.entityId || source.id === b.entityId && target.id === a.entityId
@@ -72,7 +76,7 @@ export function evaluateYongShenRelations(context: FinalPatternContext, facts: r
     const stopped = stoppingFacts.find(between)
     let bridgeRef: string | undefined
     const support = relations.find(({ source, target, action, id }) => {
-      if (action !== 'generate') return false
+      if (action !== 'generate' || !live(id)) return false
       // A relation must connect distinct chart positions in the scope's observation set.
       if (source.scope === target.scope && source.position === target.position) return false
       const actual = actualById.get(id)

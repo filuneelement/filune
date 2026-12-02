@@ -98,7 +98,13 @@ function project(snapshot: LuckScopeState, temporalStatus: OutcomeFact['temporal
         && actualById.get(item.id)?.structuralEffect?.currentlyEffective) : undefined
     // HO-06 establishes that this particular resource is needed to regulate output.
     // Generic Wealth → Resource control and resource-excess relief have other policies.
-    const neededResource = policy === 'HO-06' && action === 'control' && isWealth(source.tenGod)
+    const damagedManifestedResource = policy === 'RES-06' && action === 'control' && isWealth(source.tenGod)
+      && actual.direction === 'unfavorable' && harmful
+      && snapshot.patternContext.effectiveManifestedYongShen.some(item => item.entityId === target.id
+        && ['印綬', '偏印'].includes(item.tenGod))
+      && snapshot.roleEngine.damagePaths.some(path => path.damagedFunction === 'resource'
+        && path.targetEntityId === target.id && path.relationRefs.includes(id) && path.state === 'active')
+    const neededResource = damagedManifestedResource ? relation : policy === 'HO-06' && action === 'control' && isWealth(source.tenGod)
       && actual.direction === 'unfavorable' && actual.evidenceStatus === 'SOURCE_EXPLICIT' && harmful
       && damage.some(path => path.damagedFunction === 'resource' && path.currentState !== 'inactive')
       ? relations.find(item => {
@@ -198,7 +204,8 @@ function project(snapshot: LuckScopeState, temporalStatus: OutcomeFact['temporal
         kind: 'wealth_feeds_harmful_killing', affectedEntityId: attack.target.id, supportingRelationId: attack.id,
       } })
     if (neededResource) add({ semanticType: 'money_related_problem', result: 'wealth_can_weaken_needed_support' },
-      'unfavorable', ['OUT-MONEY-04', '06:PP-607,§75', '07:L955', 'Judgment:HO-06'], { burdenPath: {
+      'unfavorable', damagedManifestedResource ? ['OUT-MONEY-04', '02:L155', 'Judgment:RES-06']
+        : ['OUT-MONEY-04', '06:PP-607,§75', '07:L955', 'Judgment:HO-06'], { burdenPath: {
         kind: 'wealth_damages_needed_resource', affectedEntityId: target.id, supportingRelationId: neededResource.id,
       } })
   }

@@ -9,7 +9,8 @@ export function evaluateStructuralSuccess(pattern: FinalPatternContext, roles: R
   roots: readonly { entityId: string; state: RootState; factIds: readonly string[]; formationIds: readonly string[] }[],
   capacity: CapacityEvidence | null, branchCommandDamaged: boolean, runtimeResolved: boolean,
   branchDisruptionRefs: readonly string[] = [], supportedResource?: { stemRefs: readonly string[]; branchRefs: readonly string[] },
-  branchRecoveryRefs: readonly string[] = []) {
+  branchRecoveryRefs: readonly string[] = [],
+  bearingRequirement?: { stem?: 'killing' | 'officer'; branch?: 'killing' }) {
   const byRoleId = new Map(roles.currentRoles.map((role) => [role.roleId, role]))
   const main = roles.roleHistory.filter(({ role }) => role === 'YongShen')
   const effectiveIds = new Set(pattern.effectiveManifestedYongShen.map(({ entityId }) => entityId))
@@ -37,8 +38,18 @@ export function evaluateStructuralSuccess(pattern: FinalPatternContext, roles: R
   const conflict = pattern.yongShenRelations.some(({ relationQuality }) => relationQuality === 'unfavorable_conflict' || relationQuality === 'mixed')
   const unsettled = pattern.yongShenRelations.some(({ relationQuality }) => relationQuality === 'deferred')
   const capacityBurden = capacity?.state === 'output_capacity_insufficient' || capacity?.state === 'killing_capacity_insufficient'
-  const capacityAdequate = capacity?.state === 'killing_capacity_adequate' || capacity?.state === 'output_capacity_adequate'
+  const adequate = (required: string | undefined) => bearingRequirement
+    ? !required || capacity?.state === `${required}_capacity_adequate`
+    : capacity?.state === 'killing_capacity_adequate' || capacity?.state === 'output_capacity_adequate'
+  const unresolvedStemRequirements = [
+    ...(roles.byeongStatus === 'deferred' ? ['STEM_DAMAGE_COVERAGE_UNRESOLVED'] : []),
+    ...(unsettled ? ['STEM_MANIFESTATION_RELATION_UNRESOLVED'] : []),
+    ...(helpers.includes('deferred') ? ['STEM_HELPER_FUNCTION_UNRESOLVED'] : []),
+    ...(!adequate(bearingRequirement?.stem) ? ['STEM_CAPACITY_NOT_ESTABLISHED'] : []),
+  ]
   const relievedIds = new Set(roles.relievedYongShenStops.map(({ entityId }) => entityId))
+  const noManifestedStemRole = pattern.monthHiddenStemCandidates.length > 0 && pattern.manifestationHistory.length === 0
+    && main.length === 0 && !functioning
   const requiredPathLost = !effectiveIds.size && mainFunctions.length > 0 && mainFunctions.every((status) => status === 'inactive')
     && main.some(({ entityId }) => !relievedIds.has(entityId))
     || functioning && helpers.length > 0 && helpers.every((status) => status === 'inactive')
@@ -49,13 +60,14 @@ export function evaluateStructuralSuccess(pattern: FinalPatternContext, roles: R
       : severeDamage ? result('不利優勢', 'ACTIVE_STEM_FUNCTION_DAMAGE')
       : !functioning && !requiredPathLost && relievedIds.size && !stemDamage.length && !capacityBurden
         ? result('有利優勢', 'ADVERSE_STEM_FUNCTION_RELIEVED')
+      : noManifestedStemRole ? result(null, 'NO_MANIFESTED_STEM_ROLE')
       : !functioning ? result(null, 'YONGSHEN_FUNCTION_UNRESOLVED')
         : capacityBurden || conflict && stemDamage.length > 0
           ? result('不利優勢', 'OPERATING_STEM_PATH_WITH_ACTIVE_DAMAGE_OR_BURDEN')
           : stemDamage.length || conflict || mainFunctions.includes('reduced') || helpers.includes('reduced')
             ? result('有利優勢', 'OPERATING_STEM_PATH_WITH_LIMITATIONS')
-            : roles.byeongStatus === 'deferred' || unsettled || helpers.some((status) => status === 'deferred') || !capacityAdequate
-              ? result(null, 'STEM_REQUIREMENTS_UNRESOLVED')
+            : unresolvedStemRequirements.length
+              ? result(null, 'STEM_REQUIREMENTS_UNRESOLVED', ...unresolvedStemRequirements)
               : result('成', 'STEM_PATH_REQUIREMENTS_SATISFIED')
   const coreRoots = roots.filter(({ entityId }) => effectiveIds.has(entityId) || main.some((role) => role.entityId === entityId))
   const grounded = coreRoots.some(({ state }) => state === 'present' || state === 'strengthened')
@@ -69,9 +81,11 @@ export function evaluateStructuralSuccess(pattern: FinalPatternContext, roles: R
         : !grounded ? result(null, 'BRANCH_FUNCTION_UNRESOLVED')
           : capacityBurden ? result('不利優勢', 'CAPACITY_LIMITS_BRANCH_FUNCTION')
             : branchDisruptionRefs.length ? result('有利優勢', 'ROOT_FUNCTION_SURVIVES_BRANCH_DISRUPTION')
-            : capacityAdequate ? result('成', 'BRANCH_FUNCTION_SUPPORTED')
+            : adequate(bearingRequirement?.branch) ? result('成', 'BRANCH_FUNCTION_SUPPORTED')
               : result(null, 'BRANCH_CAPACITY_UNRESOLVED')
   const overall = stem.grade === '敗' ? result('敗', 'CORE_STEM_PATH_COLLAPSED')
+    : noManifestedStemRole && stem.reasonCodes.includes('NO_MANIFESTED_STEM_ROLE')
+      ? result(null, 'NO_STEM_GRADE_WITHOUT_MANIFESTATION')
     : !stem.grade || !branch.grade ? result(null, 'STRUCTURAL_AXIS_UNRESOLVED')
       : stem.grade === '不利優勢' || branch.grade === '不利優勢' ? result('不利優勢', 'ACTIVE_STRUCTURAL_LIMITATION')
         : stem.grade === '有利優勢' || branch.grade === '有利優勢' ? result('有利優勢', 'OPERATING_STRUCTURE_WITH_LIMITATIONS')

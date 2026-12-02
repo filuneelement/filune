@@ -99,9 +99,14 @@ export function buildP12Conditions(context: FinalPatternContext, facts: readonly
       if (regulation) add('necessary_hurting_regulation', regulation.evidenceIds)
       if (matchesPolicyFact(fact, 'HurtingControlsOfficer') && operating(fact) && rooted(fact.source.id)) {
         const necessary = supplied(fact.target.id, 'necessary_officer')
-        if (necessary) {
+        // 02 L133 and 07 L938–945. A rooted attack reaching the actual
+        // manifested officer has a structural target. Leave 金水傷官 to its
+        // separate conditions and preserve the explicit need evidence path.
+        const manifestedOfficer = !['壬', '癸'].includes(fact.source.stem)
+          && context.effectiveManifestedYongShen.some(item => item.entityId === fact.target.id && item.tenGod === '正官')
+        if (necessary || manifestedOfficer) {
           verifiedDamage = true
-          add('necessary_officer_damage', necessary.evidenceIds)
+          add('necessary_officer_damage', necessary?.evidenceIds ?? [context.id, fact.id])
         }
       }
       if (matchesPolicyFact(fact, 'HurtingCombinesKilling')) {

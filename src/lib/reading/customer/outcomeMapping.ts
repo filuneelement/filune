@@ -40,7 +40,9 @@ export function mapMoney(fact: MoneyOutcomeFact): Mapping | undefined {
       return refs.includes('OUT-MONEY-04') && refs.includes('07:L162,L1262,L1273')
         ? rule('CL-M06', 'wealth_feeds_pressure', 'pressure', 'money_related_pressure') : undefined
     case 'wealth_can_weaken_needed_support':
-      return refs.includes('OUT-MONEY-04') && refs.includes('Judgment:HO-06') && refs.includes('06:PP-607,§75') && refs.includes('07:L955')
+      return refs.includes('OUT-MONEY-04')
+        && (refs.includes('Judgment:HO-06') && refs.includes('06:PP-607,§75') && refs.includes('07:L955')
+          || refs.includes('Judgment:RES-06') && refs.includes('02:L155'))
         && fact.burdenPath?.kind === 'wealth_damages_needed_resource'
         && fact.sourceParticipantIds.includes(fact.burdenPath.affectedEntityId)
         && fact.sourceRelationIds.includes(fact.burdenPath.supportingRelationId)

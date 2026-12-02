@@ -14,7 +14,19 @@ export function generalPeriodIntent(stem: TenGod | undefined, branch: TenGod | u
 }
 
 // These are interpretation candidates for a period, never assertions about the customer.
-export function periodIntent(stem: TenGod | undefined, branch: TenGod | undefined, peerFormationRefs: readonly string[] = []) {
+type PeriodIntentCandidate = {
+  domain: 'wealth_and_work' | 'work'
+  direction: string
+  motivation: string
+  desiredResult: string
+  activity: string
+  sourceId: string
+  applicability: string
+  evidenceIds?: readonly string[]
+}
+
+export function periodIntent(stem: TenGod | undefined, branch: TenGod | undefined, peerFormationRefs: readonly string[] = [],
+  earningActivityRefs: readonly string[] = []): PeriodIntentCandidate[] {
   if (stem === '偏財' && branch === '正官') return [{
     domain: 'wealth_and_work', direction: 'economic opportunity or a new undertaking alongside seeking an established role',
     motivation: 'explore an earning opportunity', desiredResult: 'an established role', activity: 'consider a new undertaking',
@@ -31,5 +43,11 @@ export function periodIntent(stem: TenGod | undefined, branch: TenGod | undefine
     sourceId: 'primary-07:L1149-L1151', applicability: 'Requires an evaluated formation with a peer branch.',
     evidenceIds: peerFormationRefs,
   }]
-  return []
+  return earningActivityRefs.length ? [{
+    domain: 'wealth_and_work', direction: 'pursuing paid opportunities through a skill active in this period',
+    motivation: 'look for work where a skill has economic value', desiredResult: 'find a viable earning opportunity',
+    activity: 'seek an assignment, offer or way to sell the work',
+    sourceId: 'primary-07:L946-L949', applicability: 'A possible direction tied to the incoming branch. Assess interference and movement separately.',
+    evidenceIds: earningActivityRefs,
+  }] : []
 }

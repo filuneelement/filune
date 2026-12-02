@@ -159,10 +159,11 @@ try {
     assert.ok(!derived.hiddenObservations.some((h)=>h.branchEntityId===branch('month').entityId&&h.hiddenStem==='戊'))
     assert.ok(derived.roots.some((f)=>output.entities.find((e)=>e.entityId===f.stemEntityId).value==='戊'&&f.rootBranchEntityId===branch('month').entityId&&f.rootExistence==='absent'))
     assert.ok(derived.hiddenObservations.some((h)=>h.branchEntityId===branch('day').entityId&&h.hiddenStem==='乙'&&h.role===null))
-    // 25-7 §§5-1/5-2 supplies main-only receipts for 未 and 酉.
-    // The exposure/root table retains its original incomplete coverage.
+    // Main observations are independent of full hidden-stem/root coverage.
+    // 25-7 §§5-1/5-2 confirms 卯 as wood (辛 chart 食神), and 未/酉 mains.
     assert.deepEqual(derived.branchMainObservations.map(({ hiddenStem, role, assessment }) =>
-      [hiddenStem, role, assessment]).sort(), [['己', 'main', 'confirmed'], ['辛', 'main', 'confirmed']].sort())
+      [hiddenStem, role, assessment]).sort(),
+    [['乙', 'main', 'confirmed'], ['己', 'main', 'confirmed'], ['辛', 'main', 'confirmed']].sort())
   })
   check(() => {
     const facts=clone(chart)

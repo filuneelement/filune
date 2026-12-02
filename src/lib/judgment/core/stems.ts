@@ -27,10 +27,10 @@ export function stemRelations(id: string, stems: readonly StemParticipant[]): St
   }))
 }
 
-/** Hybrid implementation specification §2-1. Position locates the controller; control is the blocker. */
-export function generationBlockers(fact: StemRelationFact, facts: readonly StemRelationFact[],
-  runtime: ReadonlyMap<string, StemRuntime>) {
-  if (fact.action !== 'generate' || fact.source.scope !== 'natal' || fact.target.scope !== 'natal') return []
+/** 07 사주풀이예시 L476. Active intervening control limits natal reach. */
+export function stemReachBlockers(fact: StemRelationFact, facts: readonly StemRelationFact[],
+  runtime: ReadonlyMap<string, StemRuntime>): string[] {
+  if (fact.action === 'combine' || fact.source.scope !== 'natal' || fact.target.scope !== 'natal') return []
   const order = ['year', 'month', 'day', 'time']
   const from = order.indexOf(fact.source.position)
   const to = order.indexOf(fact.target.position)
@@ -39,6 +39,7 @@ export function generationBlockers(fact: StemRelationFact, facts: readonly StemR
     return edge.action === 'control' && edge.target.id === fact.source.id
       && edge.source.scope === 'natal' && runtime.get(edge.source.id) === 'active'
       && middle > Math.min(from, to) && middle < Math.max(from, to)
+      && (Math.abs(middle - from) === 1 || !stemReachBlockers(edge, facts, runtime).length)
   }).map(edge => edge.id)
 }
 

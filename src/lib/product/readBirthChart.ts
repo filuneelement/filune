@@ -6,7 +6,6 @@ import type { EventDomain, EventKnownFacts, EvaluatedEventScope } from '../event
 import { runInternalReading, type InternalReadingInput } from '../judgment/pipeline/internalReading'
 import { healthOutcomeFromReading, moneyOutcomeFromReading, relationshipOutcomeFromReading } from '../outcome'
 import A from '../../docs/source/authority/A_rev179.md?raw'
-import draftA from '../../docs/source/authority/A_rev180.md?raw'
 import C from '../../docs/source/authority/C_rev215.md?raw'
 import D from '../../docs/source/authority/D_rev152.md?raw'
 import approval from '../../docs/source/authority/25-7_rev16.md?raw'
@@ -71,7 +70,7 @@ export function birthReadingContext(referenceTime: string) {
       from: { kind: 'exact', instant },
       to: { kind: 'exact', instant: new Date(at.getTime() + 1).toISOString() },
     },
-    sources: { A, draftA, C, D, approval },
+    sources: { A, C, D, approval },
   } satisfies Pick<InternalReadingInput, 'calculation' | 'natalInspectionPeriod' | 'sources'>
 }
 

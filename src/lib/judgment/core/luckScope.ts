@@ -25,7 +25,7 @@ import type { PatternPolicyEvidence } from './patternPolicyEvidence'
 import { foodProtectionPath, officerProtectionPath, policyRoleCandidates } from './patternRoles'
 import type { PolicyByeongPath } from './patternRoles'
 import { functionDamageEstablished, resolveActualFunction, resolvePatternEffectPolicy } from './policies'
-import { directScopes, generationBlockers, killingFormula, resolveStemRuntime, scopes, stemRelations } from './stems'
+import { directScopes, killingFormula, resolveStemRuntime, scopes, stemReachBlockers, stemRelations } from './stems'
 import type { CapacityEvidence, ConditionalByeong, FormulaFact, LuckEffectEvent, ManifestationHistory, RoleFunctionBasis, RoleHistory, Scope, StemParticipant, StemRuntime } from './types'
 
 export type ScopePillar = {
@@ -192,7 +192,7 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
     const patternBasis = input.natalCombinations === null ? { ...effective, patternMode: null } : effective
     const stemFacts = stemRelations(id, directStems)
     const positionalBlocks = new Map(stemFacts.flatMap(fact => {
-      const refs = input.stemReachPolicy === 'intervening-control-v1' ? generationBlockers(fact, stemFacts, runtime) : []
+      const refs = input.stemReachPolicy === 'intervening-control-v1' ? stemReachBlockers(fact, stemFacts, runtime) : []
       return refs.length ? [[fact.id, { kind: 'intervening_control' as const, ruleId: 'FILUNE-HYBRID-01' as const, evidenceRefs: refs }] as const] : []
     }))
     const reachableStemFacts = stemFacts.filter(fact => !positionalBlocks.has(fact.id))
@@ -241,7 +241,9 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
         operatingStems: directStems.filter(stem => !stem.dayMaster && ['active', 'weakened'].includes(runtime.get(stem.id) ?? '')),
         dayRoot: dayRootState ? { state: dayRootState, facts: root.facts.filter(({ stemEntityId }) => stemEntityId === dayId) } : undefined,
       })
-    priorBranchActions = branchDamage.relations
+    priorBranchActions = input.stemReachPolicy
+      ? uniqueBy([...branchDamage.relations, ...(branchDamage.flowEdges ?? []), ...(branchDamage.mainActions ?? [])], edge => edge.id)
+      : branchDamage.relations
     const dayRootAbsent = root.states.some(({ entityId, state }) => entityId === dayId && state === 'absent')
     const capacityRisk = dayRootAbsent
       ? stemFacts.find(({ source, target, action }) => action === 'control' && target.dayMaster
@@ -251,12 +253,36 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
       && target.id === capacityRisk.source.id && ['正財', '偏財'].includes(source.tenGod)
       && generationCanReach(runtime.get(source.id), runtime.get(target.id),
         root.states.find(({ entityId }) => entityId === source.id)?.state))
-    const suppliedCapacity = item.capacityEvidence?.evidenceIds.length ? item.capacityEvidence : inheritedCapacity
+    const suppliedCapacity = item.capacityEvidence?.evidenceIds.length ? item.capacityEvidence
+      : input.stemReachPolicy ? null : inheritedCapacity
     inheritedCapacity = suppliedCapacity
+    const commandId = input.natal.month?.branch?.id
+    const pressure = reachableStemFacts.filter(({ action, source, target }) => action === 'control' && target.dayMaster
+      && source.tenGod === '偏官' && runtime.get(source.id) === 'active')
+    // 07 L538–546 gives a positive basis for intact 帝旺 peer roots
+    // when actually bearing Killing. Recheck the support and burdens per scope.
+    const imperialRoots = input.stemReachPolicy && pressure.length > 0 ? root.facts.filter(fact =>
+      fact.stemEntityId === dayId && fact.sourceClass === 'main' && !root.clashed.includes(fact.branchEntityId)
+      && branches.some(branch => branch.id === fact.branchEntityId && branch.scope === 'natal'
+        && calculateTwelveStage(day as Parameters<typeof calculateTwelveStage>[0], branch.branch) === '帝旺')) : []
+    const verifiedBranchSupport = branchDamage.paths.filter(path => path.damagedFunction === 'branch_killing_pressure'
+      && path.targetEntityId === commandId && path.state === 'weakened')
+    const materialKillingFeed = reachableStemFacts.some(({ action, source, target }) => action === 'generate'
+      && ['正財', '偏財'].includes(source.tenGod) && pressure.some(path => path.source.id === target.id)
+      && generationCanReach(runtime.get(source.id), runtime.get(target.id),
+        root.states.find(({ entityId }) => entityId === source.id)?.state))
+    const supportedKilling = patternBasis.branchPattern === '偏官' && verifiedBranchSupport.length
+      && new Set(imperialRoots.map(fact => fact.branchEntityId)).size >= 2 && !materialKillingFeed
+      && !branchDamage.paths.some(path => path.state === 'active')
+      && !reachableStemFacts.some(({ action, source, target }) => action === 'control' && target.dayMaster
+        && source.tenGod === '正官' && runtime.get(source.id) === 'active')
     const capacity = suppliedCapacity ?? (capacityRisk && feed
       ? { state: 'killing_capacity_insufficient', evidenceIds: ['R-033', capacityRisk.id, feed.id] }
       : branchDamage.outputRefs.length && dayRootAbsent
-        ? { state: 'output_capacity_insufficient', evidenceIds: ['R-038', ...branchDamage.outputRefs] } : null)
+        ? { state: 'output_capacity_insufficient', evidenceIds: ['R-038', ...branchDamage.outputRefs] }
+        : supportedKilling ? { state: 'killing_capacity_adequate', evidenceIds: ['primary-07:L538-L546', 'R-034',
+          ...imperialRoots.map(fact => fact.id), ...pressure.map(fact => fact.id),
+          ...verifiedBranchSupport.flatMap(path => path.relationRefs)] } : null)
     const newEvidence = item.policyEvidence?.filter(({ evidenceIds }) => evidenceIds.length) ?? []
     carriedEvidence = [...newEvidence, ...carriedEvidence.filter((prior) =>
       !newEvidence.some((current) => supersedesPolicyEvidence(current, prior)))]
@@ -577,18 +603,25 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
     const resourceFormations = formationFacts.filter(({ id, participants }) => participants.includes(commandBranchId ?? '')
       && resourcePaths.some(({ fact }) => root.states.some((state) => state.entityId === fact.target.id && state.formationIds.includes(id))))
     resourceFormations.forEach(({ participants }) => participants.forEach((id) => coreBranches.add(id)))
-    const disruptionRefs = [...carriedClashes, ...branchFacts.filter(({ kind, id }) => kind !== 'six_combination' && kind !== 'wonjin'
+    const disruptionRefs = [...carriedClashes, ...branchFacts.filter(({ kind, id }) => kind !== 'six_combination'
+      && kind !== 'half_combination' && kind !== 'wonjin'
       && branchRuntime.effects.some(({ relationId, effect }) => relationId === id && effect === 'active'))]
       .filter(({ participants }) => participants.some((id) => coreBranches.has(id))).map(({ id }) => id)
     const resourceBasis = resourceFormations.length ? {
       stemRefs: resourcePaths.map(({ fact }) => fact.id), branchRefs: resourceFormations.map(({ id }) => id),
     } : undefined
-    const structuralSuccess = evaluateStructuralSuccess(patternContext, roleEngine, root.states, capacity,
-      root.clashed.includes(commandBranchId ?? ''), Boolean(day && input.natalCombinations !== null), disruptionRefs, resourceBasis,
-      branchDamage.commandRecoveryRefs)
     const dayRoot = root.states.find(state => state.entityId === dayId)
     const operatingPressure = carriedPaths.filter(({ fact, actual }) => fact.target.dayMaster && fact.action === 'control'
       && ['偏官', '正官'].includes(fact.source.tenGod) && actual.structuralEffect?.currentlyEffective)
+    const bearingRequirement = input.stemReachPolicy ? {
+      stem: operatingPressure.some(({ fact }) => fact.source.tenGod === '偏官') ? 'killing'
+        : operatingPressure.some(({ fact }) => fact.source.tenGod === '正官'
+          && patternContext.effectiveManifestedYongShen.some(stem => stem.entityId === fact.source.id)) ? 'officer' : undefined,
+      branch: patternContext.branchPattern === '偏官' ? 'killing' : undefined,
+    } as const : undefined
+    const structuralSuccess = evaluateStructuralSuccess(patternContext, roleEngine, root.states, capacity,
+      root.clashed.includes(commandBranchId ?? ''), Boolean(day && input.natalCombinations !== null), disruptionRefs, resourceBasis,
+      branchDamage.commandRecoveryRefs, bearingRequirement)
     const capacityBasis = input.stemReachPolicy === 'intervening-control-v1' ? {
       dayRoot, operatingPressureRefs: operatingPressure.map(({ fact }) => fact.id),
       seasonalBasis: dayId ? rootBasis.find(({ entityId }) => entityId === dayId)?.monthStage : undefined,
@@ -616,7 +649,8 @@ function evaluateChain(input: JudgmentCoreInput, histories: readonly JudgmentCor
       support: dayRoot?.state === 'strengthened' && operatingPressure.some(({ fact }) => fact.source.tenGod === '偏官')
         ? { conclusion: 'root_supports_bearing_killing_pressure', ruleIds: ['R-031', 'R-032', 'R-034'],
           evidenceIds: [...dayRoot.factIds, ...dayRoot.formationIds, ...operatingPressure.map(({ fact }) => fact.id)] } : undefined,
-      adequacy: capacity?.state ?? 'undetermined',
+      adequacy: capacity?.state ?? (bearingRequirement?.stem || bearingRequirement?.branch
+        || branchDamage.outputRefs.length ? 'undetermined' : 'not_applicable'),
     } : undefined
     const effectState = { patternContext, currentRoles, conditionalByeong, capacity, rootStates: root.states, formationFacts }
     const luckEffects = buildLuckEffects(scope, luck, parentEffects,

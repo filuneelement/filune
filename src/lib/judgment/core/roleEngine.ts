@@ -280,9 +280,15 @@ export function evaluateRoleEngine(input: {
         relievedYongShenStops.push({ entityId: role.entityId, relationId: stop.relation.id })
         continue
       }
-      // SG-067/069/080/101: stopping Killing may relieve pressure. A loss needs
-      // separate evidence that this specific controller was necessary.
       if (actor?.tenGod === '偏官' && !input.requiredControllerIds?.has(role.entityId)) {
+        // 02-용신론 L3 and 05-격국론 L643–652: established suppression of
+        // harmful Killing fulfills reverse use even when its stem stops.
+        const favorableCombination = role.role === 'YongShen' && paths.some(({ fact, actual }) => fact.id === stop.relation.id
+          && actual.direction === 'favorable' && actual.structuralEffect?.currentlyEffective)
+        if (favorableCombination) {
+          relievedYongShenStops.push({ entityId: role.entityId, relationId: stop.relation.id })
+          continue
+        }
         unresolvedStoppedControllers.add(key)
         continue
       }
@@ -338,7 +344,7 @@ export function evaluateRoleEngine(input: {
       && actual.runtimeEvidence.some(({ entityId }) => protectedRoles.some((role) => role.entityId === entityId)))
       && ['正官', '偏官'].includes(pattern.branchPattern ?? '') ? ['OFFICER_KILLING_MIXING_UNRESOLVED'] : []),
     ...(pattern.yongShenRelations.some(({ relationQuality }) => relationQuality === 'deferred') ? ['MULTI_PATTERN_CONFLICT_UNRESOLVED'] : []),
-    ...(!input.capacity && paths.some(({ fact, actual }) => actual.structuralEffect?.currentlyEffective
+    ...(!input.recordPeriodRoles && !input.capacity && paths.some(({ fact, actual }) => actual.structuralEffect?.currentlyEffective
       && (fact.target.dayMaster && fact.action === 'control' || fact.source.dayMaster && fact.action === 'generate'))
       ? ['CAPACITY_UNRESOLVED'] : []),
   ]

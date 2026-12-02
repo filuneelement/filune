@@ -27,6 +27,8 @@ function check(id, test) {
 try {
   const { runJudgmentCore } = await server.ssrLoadModule('/src/lib/judgment/core/luckScope.ts')
   const { scopeEvidence } = await server.ssrLoadModule('/src/lib/reading/hybrid/evidence.ts')
+  const { buildMoneyOutcome } = await server.ssrLoadModule('/src/lib/outcome/money/moneyOutcome.ts')
+  const { mapMoney } = await server.ssrLoadModule('/src/lib/reading/customer/outcomeMapping.ts')
   const { assessedBalance } = await server.ssrLoadModule('/src/lib/reading/hybrid/personalityRefinement.ts')
   const run = (natal, natalPolicyEvidence = [], options = {}) => runJudgmentCore({
     executionId: 'p12', natal, natalValidity: validity, natalCombinations: [], natalPolicyEvidence, luck: [], ...options,
@@ -100,6 +102,14 @@ try {
   check('RES-T8', () => {
     const [natal] = run({ ...resource, year: money }, [proof('resource', 'weak_resource_strong_wealth')])
     assertPolicy(natal, 'RES-06', 'unfavorable')
+    const projectMoney = snapshot => buildMoneyOutcome({ natal: snapshot, referenceTime: validity.from.instant })
+    const burden = projectMoney(natal).find(fact => fact.result === 'wealth_can_weaken_needed_support')
+    assert.ok(burden && mapMoney(burden))
+    assert.ok(projectMoney(natal).every(fact => fact.semanticType !== 'money_loss_or_division'))
+    const [regulated] = run({ ...resource, year: money }, [proof('resource', 'weak_resource_strong_wealth')],
+      { resourceExcessEvidenceIds: ['reviewed-excess'] })
+    assertPolicy(regulated, 'resource-excess-uses-wealth', 'favorable')
+    assert.ok(projectMoney(regulated).every(fact => fact.result !== 'wealth_can_weaken_needed_support'))
     const [excess] = run({ ...resource, year: output }, [proof('dm', 'excessive_resource_and_day')])
     assert.equal(assertPolicy(excess, 'RES-01', 'favorable').flowConstraint, 'excessive_resource_and_day')
     assert.equal(assertPolicy(excess, 'RES-01', 'favorable').function, 'reduced')
@@ -186,10 +196,25 @@ try {
     assert.ok(natal.policyRoles.sangShen.some(({ entityId }) => entityId === 'hurt'))
   })
   check('HO-T2', () => {
-    const [natal] = run({ ...hurt, year: pillar('officer', '庚', '申') })
+    const metalWater = {
+      day: pillar('dm', '庚', '申'), month: pillar('hurt', '癸', '子'),
+      year: pillar('officer', '丁', '巳'),
+    }
+    const [natal] = run(metalWater)
     assert.equal(assertPolicy(natal, 'HO-03', 'unfavorable_candidate').byeongCandidate, false)
-    const [confirmed] = run({ ...hurt, year: pillar('officer', '庚', '申') }, [proof('officer', 'necessary_officer')])
+    const [confirmed] = run(metalWater, [proof('officer', 'necessary_officer')])
     assert.equal(assertPolicy(confirmed, 'HO-03', 'unfavorable_candidate').byeongCandidate, true)
+    // 巳中庚 is manifested in this case. 02 L133 does not require
+    // a second supplied receipt for a rooted attack on that officer.
+    const [exposed] = run({ ...hurt, year: pillar('officer', '庚', '申') })
+    assert.equal(assertPolicy(exposed, 'HO-03', 'unfavorable_candidate').byeongCandidate, true)
+    const [manifested] = run({
+      day: pillar('dm', '癸', '亥'), month: pillar('officer', '戊', '寅'),
+      time: pillar('hurt', '甲', '寅'),
+    })
+    assert.equal(assertPolicy(manifested, 'HO-03', 'unfavorable_candidate').byeongCandidate, true)
+    assert.ok(manifested.roleEngine.damagePaths.some(path => path.damagedFunction === 'officer'
+      && path.state === 'active'))
   })
   check('HO-T3', () => {
     const [natal] = run({ ...hurt, year: hurtResource }, [necessaryHurtingRegulation])

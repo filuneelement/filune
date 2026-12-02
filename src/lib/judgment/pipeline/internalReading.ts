@@ -38,7 +38,7 @@ export type InternalReadingInput = {
   calculation: CalculationContext
   executionId: string
   natalInspectionPeriod: Validity
-  sources: ExposureRootSources & { draftA: string }
+  sources: ExposureRootSources & { draftA?: string }
   /** Evaluate Daewoon without constructing a Sewoon or month at its boundary. */
   daewoonOnly?: boolean
   /** Optional precomputed daily pillar and its effective period. */
