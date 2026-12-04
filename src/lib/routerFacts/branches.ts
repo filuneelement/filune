@@ -59,7 +59,9 @@ export function resolveRouterBranchFacts(scopeId: string, direct: readonly Branc
   const assess = (relation: RouterBranchChange, affectedIds: readonly string[]) => ({
     ...relation,
     members: affectedIds.map(id => {
-      const protectionRefs = confirmedBindings.filter(binding => binding.participants.includes(id)).map(binding => binding.id)
+      const protectedBy = relation.kind === 'clash' ? relation.participants : [id]
+      const protectionRefs = confirmedBindings.filter(binding =>
+        protectedBy.some(participant => binding.participants.includes(participant))).map(binding => binding.id)
       return { id, protectionRefs, protection: protectionRefs.length ? 'protected' : 'unprotected',
         harmfulAction: protectionRefs.length ? 'excluded_by_protection' : 'applies' }
     }),

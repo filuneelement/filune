@@ -58,8 +58,25 @@ try {
       assert.ok(result.relations.some(item => item.id === group.id) && result.bonding.some(item => item.id === group.id))
     } else assert.equal(result.strength.length, 0)
     assert.ok(result.protectiveEffects.some(relation => relation.movement === 'possible'
-      && relation.members.some(member => member.protection === 'protected' && member.harmfulAction === 'excluded_by_protection')))
+      && relation.members.length === 2 && relation.members.every(member => member.harmfulAction === 'excluded_by_protection')))
   }
+  const branches = [...'子丑酉未'].map((branch, id) => ({ branch, id: String(id), scope: 'natal' }))
+  const supported = resolveRouterBranchFacts('clash-both', branches)
+  const clash = supported.protectiveEffects.find(relation => relation.kind === 'clash')
+  assert.deepEqual(clash.members.map(member => [member.id, member.harmfulAction]),
+    [['1', 'excluded_by_protection'], ['3', 'excluded_by_protection']])
+  assert.equal(clash.movement, 'possible')
+  assert.equal(supported.protectiveEffects.find(relation => relation.kind === 'punishment')
+    .members.find(member => member.id === '3').harmfulAction, 'applies')
+  const unsupported = resolveRouterBranchFacts('clash-no-binding', branches.filter(branch => ['丑', '未'].includes(branch.branch)))
+  assert.deepEqual(unsupported.protectiveEffects.find(relation => relation.kind === 'clash').members
+    .map(member => member.harmfulAction), ['applies', 'applies'])
+  const inherited = resolveRouterBranchFacts('clash-inherited', branches.filter(branch => ['子', '未'].includes(branch.branch)), [
+    { id: 'earlier-binding', kind: 'six_combination', participants: ['0', '1'] },
+    { id: 'earlier-clash', kind: 'clash', participants: ['1', '3'] },
+  ])
+  assert.deepEqual(inherited.carriedContacts[0].members.map(member => [member.id, member.harmfulAction]),
+    [['3', 'excluded_by_protection']])
   const env = {
     FILUNE_READINGS: { prepare(sql) {
       const stmt = db.prepare(sql)
