@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { buildJudgmentRequest, buildWritingRequest, verifyWritingResponse } from './split-b.mjs';
 
 const key = process.env.OPENAI_API_KEY;
 if (!key) throw new Error('OPENAI_API_KEY is unavailable');
@@ -69,15 +70,15 @@ if (process.argv[2] === 'prepare') {
     await save(variant + '-response.private.json', result);
     console.log(JSON.stringify({ requestId: result.requestId, status: result.data.status, usage: result.data.usage }));
   }
-  async function poll({ data, requestId }) {
+  async function poll({ data, requestId }, includeSearch = true) {
     while (data.status === 'queued' || data.status === 'in_progress') {
       await delay(10000);
-      ({ data } = await api('responses/' + data.id + '?include%5B%5D=file_search_call.results'));
+      ({ data } = await api('responses/' + data.id + (includeSearch ? '?include%5B%5D=file_search_call.results' : '')));
     }
-    await finish({ data, requestId });
+    return { data, requestId };
   }
   if (mode === 'resume') {
-    await poll(await read(variant + '-background.private.json'));
+    await finish(await poll(await read(variant + '-background.private.json')));
     process.exit(0);
   }
   const request = await read('B-request.template.json');
@@ -90,6 +91,40 @@ if (process.argv[2] === 'prepare') {
     throw new Error('B requires nine indexed files');
   }
   request.tools[0].vector_store_ids = [manifest.store_id];
+  if (mode === 'split' || mode === 'trace') {
+    async function optional(name) {
+      try { return await read(name); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; return undefined; }
+    }
+    async function executeStage(prefix, build, includeSearch) {
+      const completed = await optional(prefix + '-response.private.json');
+      if (completed) return completed;
+      let pending = await optional(prefix + '-background.private.json');
+      if (!pending) {
+        const body = { ...build(), background: true, store: true };
+        await writeFile(local(prefix + '-submission.private.json'),
+          JSON.stringify({ submitted_at: new Date().toISOString() }), { flag: 'wx' });
+        await save(prefix + '-request.private.json', body);
+        pending = await api('responses', body);
+        await save(prefix + '-background.private.json', pending);
+        console.log(prefix + ' submitted: ' + pending.data.status);
+      }
+      const result = await poll(pending, includeSearch);
+      await save(prefix + '-response.private.json', result);
+      console.log(JSON.stringify({ stage: prefix, status: result.data.status, usage: result.data.usage }));
+      return result;
+    }
+    const judgment = await executeStage('B-judgment', () => buildJudgmentRequest(request), true);
+    if (mode === 'trace') {
+      const writingRequest = buildWritingRequest(request, judgment.data);
+      await save('B-writing-preflight.private.json', writingRequest);
+      console.log('Judgment sources verified against the returned search passages. No writing request sent.');
+      process.exit(0);
+    }
+    const manuscript = await executeStage('B', () => buildWritingRequest(request, judgment.data), false);
+    console.log(JSON.stringify({ structure: 'verified', ...verifyWritingResponse(manuscript.data) }));
+    process.exit();
+  }
   const lock = local(variant + '-submission.private.json');
   await writeFile(lock, JSON.stringify({ submitted_at: new Date().toISOString() }), { flag: 'wx' });
   try {
@@ -98,7 +133,7 @@ if (process.argv[2] === 'prepare') {
     if (mode === 'background') {
       await save(variant + '-background.private.json', result);
       console.log(JSON.stringify({ responseId: result.data.id, requestId: result.requestId, status: result.data.status }));
-      await poll(result);
+      await finish(await poll(result));
     } else {
       await finish(result);
     }
