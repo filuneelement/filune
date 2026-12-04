@@ -83,7 +83,10 @@ export async function servePaidReading(request: Request, env: Env, makeProvider:
           + usage.outputTokens * prices[2]) / 1_000_000 : null
       const metadata = { promptVersion, provider: provider.name, requestedModel: provider.model, product, locale: input.locale,
         referenceTime: input.referenceTime, usage, estimatedUsd, generatedAt: new Date().toISOString(),
-        validation: result.output ? 'validated_format' : 'invalid_format' }
+        validation: result.output ? 'validated_format' : 'invalid_format',
+        ...(result.ruleReview ? { ruleReview: result.ruleReview } : {}),
+        ...(result.issues?.length ? { manuscriptIssues: result.issues } : {}),
+      }
       if (result.output) {
         const reading = { locale: input.locale, referenceTime: input.referenceTime, ...result.output }
         const audit = JSON.stringify({ metadata })

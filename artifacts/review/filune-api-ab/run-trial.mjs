@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildJudgmentRequest, buildWritingRequest, verifyWritingResponse } from './split-b.mjs';
+import { loadCurrentBRequest } from './current-b-request.mjs';
 
 const key = process.env.OPENAI_API_KEY;
 if (!key) throw new Error('OPENAI_API_KEY is unavailable');
@@ -78,10 +79,15 @@ if (process.argv[2] === 'prepare') {
     return { data, requestId };
   }
   if (mode === 'resume') {
-    await finish(await poll(await read(variant + '-background.private.json')));
+    const completed = await poll(await read(variant + '-background.private.json'));
+    await finish(completed);
+    const submitted = await read('B-request.private.json');
+    if (submitted.text.format.schema.required.includes('ruleReview')) {
+      verifyWritingResponse(completed.data, { requireRuleReview: true });
+    }
     process.exit(0);
   }
-  const request = await read('B-request.template.json');
+  const request = await loadCurrentBRequest(local('B-request.template.json'));
   if (mode === 'background') {
     request.background = true;
     request.store = true;
@@ -115,14 +121,18 @@ if (process.argv[2] === 'prepare') {
       return result;
     }
     const judgment = await executeStage('B-judgment', () => buildJudgmentRequest(request), true);
+    const submittedJudgment = await optional('B-judgment-request.private.json');
+    const requireRuleReview = !submittedJudgment || submittedJudgment.text.format.schema.required.includes('ruleReview');
     if (mode === 'trace') {
-      const writingRequest = buildWritingRequest(request, judgment.data);
+      const writingRequest = buildWritingRequest(request, judgment.data, { requireRuleReview });
       await save('B-writing-preflight.private.json', writingRequest);
       console.log('Judgment sources verified against the returned search passages. No writing request sent.');
       process.exit(0);
     }
-    const manuscript = await executeStage('B', () => buildWritingRequest(request, judgment.data), false);
-    console.log(JSON.stringify({ structure: 'verified', ...verifyWritingResponse(manuscript.data) }));
+    const manuscript = await executeStage('B', () => buildWritingRequest(request, judgment.data, { requireRuleReview }), false);
+    const submittedWriting = await optional('B-request.private.json');
+    const strictFormat = !submittedWriting || submittedWriting.input[0].content.includes('Use chapter IDs 1 through 7 in order.');
+    console.log(JSON.stringify({ structure: 'verified', ...verifyWritingResponse(manuscript.data, { strictFormat }) }));
     process.exit();
   }
   const lock = local(variant + '-submission.private.json');
@@ -133,9 +143,12 @@ if (process.argv[2] === 'prepare') {
     if (mode === 'background') {
       await save(variant + '-background.private.json', result);
       console.log(JSON.stringify({ responseId: result.data.id, requestId: result.requestId, status: result.data.status }));
-      await finish(await poll(result));
+      const completed = await poll(result);
+      await finish(completed);
+      verifyWritingResponse(completed.data, { requireRuleReview: true });
     } else {
       await finish(result);
+      verifyWritingResponse(result.data, { requireRuleReview: true });
     }
   } catch (error) {
     await save(variant + '-error.private.json', { message: error.message, cause: error.cause?.message });

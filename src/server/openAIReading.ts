@@ -1,4 +1,5 @@
 import { buildRouterRequest, isManuscript, type Product, type ReadingInput } from './routerReading'
+import { hasRuleReview, personalManuscriptIssues } from './personalReadingChecks'
 
 export interface ReadingProviderEnv {
   OPENAI_API_KEY?: string
@@ -43,7 +44,18 @@ export function openAIReadingProvider(env: ReadingProviderEnv) {
         try { output = JSON.parse(content.filter(item => item.type === 'output_text').map(item => item.text ?? '').join('')) }
         catch { /* Keep usage on malformed responses. */ }
       }
-      return { output: isManuscript(output) ? output : undefined, usage: {
+      let manuscript
+      let ruleReview: unknown
+      let issues = ['manuscript_format']
+      if (isManuscript(output)) {
+        const { greeting, chapters } = output
+        const personal = product === 'single-premium'
+        ruleReview = personal && 'ruleReview' in output ? output.ruleReview : undefined
+        issues = personal ? personalManuscriptIssues({ greeting, chapters }, input.locale) : []
+        if (personal && !hasRuleReview(ruleReview)) issues.push('rule_review_missing')
+        if (!issues.length) manuscript = { greeting, chapters }
+      }
+      return { output: manuscript, ruleReview: hasRuleReview(ruleReview) ? ruleReview : undefined, issues, usage: {
         model: result.model, responseId: result.id, inputTokens: result.usage.input_tokens,
         cachedInputTokens: result.usage.input_tokens_details?.cached_tokens ?? 0, outputTokens: result.usage.output_tokens,
       } }

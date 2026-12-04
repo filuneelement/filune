@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { loadCurrentBRequest } from './current-b-request.mjs';
 
 const [referenceArgument, inputPath] = process.argv.slice(2);
 if (!inputPath) throw new Error('Usage: prepare-b-run.mjs <now or UTC timestamp> <input JSON path>');
@@ -44,7 +45,7 @@ try {
     yearly: { current: period(current('yearlyLuck')), next: period(nextYear) },
     monthly: period(current('monthlyLuck')), daily: period(current('dailyLuck')),
   };
-  const template = JSON.parse(await readFile(new URL('B-request.template.json', import.meta.url), 'utf8'));
+  const template = await loadCurrentBRequest();
   template.input.find(({ role }) => role === 'user').content = JSON.stringify(customer);
   const directory = new URL(input.directory + '/', import.meta.url);
   await mkdir(directory, { recursive: true });

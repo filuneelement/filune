@@ -7,12 +7,13 @@ import { buildRouterChart } from '../lib/routerFacts/chart'
 import { branchRelations } from '../lib/routerFacts/branches'
 import { stemRelations } from '../lib/routerFacts/stems'
 import type { BirthInput } from '../lib/canonical/types'
+import { koreanPersonalFormatInstructions, ruleReviewInstructions, ruleReviewSchema } from './personalReadingChecks'
 
 const sourceFiles = import.meta.glob<string>('../docs/router/sources/**/*.md', {
   eager: true, query: '?raw', import: 'default',
 })
-const exampleRanges = [[85, 130], [425, 562], [870, 955], [1180, 1240], [1400, 1460], [1580, 1660],
-  [1830, 1900], [1990, 2040], [2120, 2160], [2320, 2360], [2420, 2490], [2685, 2770], [3025, 3350]]
+const exampleRanges = [[85, 130], [425, 562], [688, 689], [870, 955], [1180, 1240], [1400, 1460], [1580, 1668],
+  [1804, 1809], [1824, 1900], [1990, 2040], [2120, 2160], [2320, 2360], [2420, 2490], [2685, 2770], [3025, 3350]]
 const exampleLines = examples.split(/\r?\n/u)
 const excerpts = exampleRanges.map(([from, to]) => ({ from, to, text: exampleLines.slice(from - 1, to).join('\n') }))
 function sourcesFor(pillars: readonly string[]) {
@@ -73,13 +74,19 @@ export function buildRouterRequest(model: string, product: Product, input: Readi
   const charts = 'first' in data ? [data.first, data.second] : [data]
   const sources = sourcesFor(charts.flatMap(chart => chart.calendar.day.status === 'confirmed'
     ? [chart.calendar.day.value.ganZhi] : []))
-  const instructions = baseInstructions + '\n\nReturn the customer-facing result in the supplied JSON response format and requested locale.'
+  const personal = product === 'single-premium'
+  const instructions = [baseInstructions, 'Return the customer-facing result in the supplied JSON response format and requested locale.',
+    personal ? ruleReviewInstructions : '',
+    personal && input.locale === 'ko' ? koreanPersonalFormatInstructions : '',
+  ].filter(Boolean).join('\n\n')
+  const responseSchema = personal ? { ...schema, required: [...schema.required, 'ruleReview'],
+    properties: { ...schema.properties, ruleReview: ruleReviewSchema } } : schema
   return {
     model, instructions, store: false, max_output_tokens: 24000,
     input: JSON.stringify({ product, locale: input.locale, facts: data,
       ...('first' in data && { pairRelations: pairFacts(data.first, data.second) }), sources: product === 'compatibility'
       ? [...sources, { path: 'compatibility/궁합(2).docx', text: compatibilitySource }] : sources }),
-    text: { format: { type: 'json_schema', name: 'filune_router_manuscript', strict: true, schema } },
+    text: { format: { type: 'json_schema', name: 'filune_router_manuscript', strict: true, schema: responseSchema } },
   }
 }
 export function isManuscript(value: unknown): value is Manuscript {

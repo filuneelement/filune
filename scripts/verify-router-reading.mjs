@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'vite'
+import { loadCurrentBRequest } from '../artifacts/review/filune-api-ab/current-b-request.mjs'
+import { buildJudgmentRequest, buildWritingRequest, verifyWritingResponse } from '../artifacts/review/filune-api-ab/split-b.mjs'
+import { personalManuscriptIssues, personalRuleChecks } from '../src/server/personalReadingChecks.ts'
 
 globalThis.fetch = () => { throw new Error('Offline verification reached the network') }
 const vite = await createServer({ appType: 'custom', logLevel: 'error',
@@ -22,10 +25,49 @@ try {
   const input = { birth, locale: 'ko', referenceTime: '2026-12-01T00:00:00.000Z' }
   const pair = { first: { birth }, second: { birth: { ...birth, date: { year: 1992, month: 8, day: 16 }, gender: '女性' } },
     locale: 'ja', referenceTime: input.referenceTime }
+  const b = await loadCurrentBRequest()
+  const bInstructions = b.input.find(({ role }) => role === 'developer').content.replace(/\r\n/gu, '\n')
+  for (const file of ['00-통합명리라우터.md', '01-현행판단기준.md', '02-원자료참조표.md']) {
+    const rules = (await readFile(new URL('../src/docs/router/' + file, import.meta.url), 'utf8')).trim().replace(/\r\n/gu, '\n')
+    assert.ok(bInstructions.includes(rules))
+    assert.ok(buildRouterRequest('offline', 'single-premium', input).instructions.replace(/\r\n/gu, '\n').includes(rules))
+  }
+  assert.deepEqual(b.text.format.schema.properties.ruleReview.items.properties.rule.enum, personalRuleChecks)
+  const manuscript = { greeting: '안녕, 루네야.\n\n반가워.\n\n네 이야기를 들려줄게.', chapters: personalRuleChecks.slice(0, 7).map((_, i) => ({
+    id: String(i + 1), subtitle: '이야기', paragraphs: i === 3
+      ? ['아버지와의 인연', '어머니와의 인연', '자식과의 인연']
+      : i === 6 ? ['2020년 8월 ~ 2030년 8월', '2026년 11월 7일 ~ 2026년 12월 7일', '2026년 12월 1일',
+        '루네가 전하는 너의 이야기였어.'] : ['모의 원고야.'],
+  })) }
+  const ruleReview = personalRuleChecks.map(rule => ({ rule, status: 'applied', basis: '모의 근거', finding: '모의 판단' }))
+  const response = output => ({ status: 'completed', output: [{ type: 'message',
+    content: [{ type: 'output_text', text: JSON.stringify(output) }] }] })
+  assert.deepEqual(personalManuscriptIssues(manuscript, 'ko'), [])
+  const changed = structuredClone(manuscript)
+  changed.chapters[3].paragraphs[2] = '자녀와의 인연'
+  changed.chapters[6].paragraphs[0] = '2020년 8월 30일 ~ 2030년 8월 30일'
+  changed.chapters[0].paragraphs[0] = '용신은 지지에서 힘을 얻어.'
+  assert.deepEqual(new Set(personalManuscriptIssues(changed, 'ko')),
+    new Set(['family_headings', 'astrology_terminology', 'period_granularity', 'period_headings']))
+  verifyWritingResponse(response({ ...manuscript, ruleReview }), { requireRuleReview: true })
+  assert.throws(() => verifyWritingResponse(response(manuscript), { requireRuleReview: true }), /rule_review_missing/u)
+  assert.ok(buildJudgmentRequest(b).text.format.schema.required.includes('ruleReview'))
+  const findings = response({ ruleReview, chapters: manuscript.chapters.map(({ id }) => ({ id, findings: [
+    { basis: '모의 내부 용신 판단', meaning: '생활에 드러나는 의미', limit: '한계', period: null,
+      sources: [{ filename: '자료.md', excerpt: '모의 근거 문장' }] },
+  ] })) })
+  findings.output.push({ type: 'file_search_call', results: [{ filename: '자료.md', text: '모의 근거 문장' }] })
+  const writing = buildWritingRequest(b, findings)
+  assert.ok(!writing.text.format.schema.required.includes('ruleReview'))
+  assert.doesNotMatch(writing.input.find(({ role }) => role === 'user').content, /모의 내부 용신 판단|ruleReview/u)
+  const duplicateReview = [...ruleReview.slice(0, -1), ruleReview[0]]
+  assert.throws(() => verifyWritingResponse(response({ ...manuscript, ruleReview: duplicateReview }),
+    { requireRuleReview: true }), /rule_review_missing/u)
   for (const [product, payload] of [['single-premium', input], ['compatibility', pair]]) {
     const wire = buildRouterRequest('offline-model-placeholder', product, payload)
     const decoded = JSON.parse(wire.input)
     assert.ok(wire.instructions.includes('v1.2.1'))
+    assert.equal(wire.text.format.schema.required.includes('ruleReview'), product === 'single-premium')
     assert.equal(decoded.sources.length, product === 'compatibility' ? 10 : 9)
     assert.ok(decoded.sources.every(source => source.text?.length > 100 || source.excerpts?.every(excerpt => excerpt.text.length > 100)))
     assert.doesNotMatch(wire.input, /"(natalJudgments|structuralSuccess|outcomes|writingGuide|semanticUnits|evidenceIds)"/u)
@@ -49,6 +91,27 @@ try {
     assert.ok(Buffer.byteLength(body) < 2_000_000)
     await writeFile(new URL(product + '-request.synthetic.json', output), body + '\n')
     console.log(product, Buffer.byteLength(body), 'bytes')
+  }
+  const { openAIReadingProvider } = await vite.ssrLoadModule('/src/server/openAIReading.ts')
+  const openAI = openAIReadingProvider({ OPENAI_API_KEY: 'offline', FILUNE_READING_MODEL: 'offline' })
+  const originalFetch = globalThis.fetch
+  let apiOutput = { ...manuscript, ruleReview }
+  try {
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, 'https://api.openai.com/v1/responses')
+      assert.ok(JSON.parse(options.body).text.format.schema.required.includes('ruleReview'))
+      return Response.json({ id: 'offline', model: 'offline', ...response(apiOutput),
+        usage: { input_tokens: 0, output_tokens: 0 } })
+    }
+    const accepted = await openAI.request('single-premium', input)
+    assert.deepEqual(accepted.output, manuscript)
+    assert.deepEqual(accepted.ruleReview, ruleReview)
+    apiOutput = { ...changed, ruleReview }
+    const rejected = await openAI.request('single-premium', input)
+    assert.equal(rejected.output, undefined)
+    assert.ok(rejected.issues.includes('family_headings'))
+  } finally {
+    globalThis.fetch = originalFetch
   }
   for (const [characters, kind] of [['寅午戌申', 'three'], ['寅卯辰酉', 'season'], ['寅戌申', null]]) {
     const result = resolveRouterBranchFacts('audit', [...characters].map((branch, id) => ({ branch, id: String(id), scope: 'natal' })))
