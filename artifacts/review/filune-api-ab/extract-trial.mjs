@@ -52,7 +52,10 @@ for (const variant of process.argv[2] ? [process.argv[2]] : ['A', 'B']) {
       address + '지금부터 네가 태어난 순간에 담긴 너의 이야기를 들려줄게.',
     ].join('\n\n');
   }
-  const hasPersonalIntroduction = variant === 'B' && greeting.trim().startsWith('안녕, 루네야.');
+  const hasPersonalIntroduction = variant === 'B' && [
+    '안녕, 루네야.',
+    '지금부터 전해줄 이야기는 너를 이해하는 또 하나의 시선. 루네가 전하는 너만의 이야기야.',
+  ].some(opening => greeting.trim().startsWith(opening));
   const headings = chapters.map(({ subtitle, paragraphs }, index) => {
     const cleanSubtitle = customerText(subtitle);
     const title = hasPersonalIntroduction ? koreanChapterTitles[index] : cleanSubtitle;

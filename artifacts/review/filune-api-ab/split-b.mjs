@@ -2,7 +2,7 @@ import { hasRuleReview, koreanPersonalFormatInstructions, personalManuscriptIssu
   ruleReviewInstructions, ruleReviewSchema } from '../../../src/server/personalReadingChecks.ts';
 
 const chapterIds = ['1', '2', '3', '4', '5', '6', '7'];
-const approvedExcerptHeading = '## 실제 승인 원고 발췌';
+const writingGuidanceEnd = '## 집필 기준 끝';
 
 export function buildJudgmentRequest(request) {
   const { input, ...settings } = request;
@@ -69,8 +69,8 @@ export function buildWritingRequest(request, response, { requireRuleReview = tru
   }
   const developer = request.input.find(({ role }) => role === 'developer').content;
   const start = developer.indexOf('## ④ 집필 기준');
-  const excerptStart = developer.indexOf(approvedExcerptHeading, start);
-  if (start < 0 || excerptStart <= start) throw new Error('Could not locate the writing guidance');
+  const end = developer.indexOf(writingGuidanceEnd, start);
+  if (start < 0 || end <= start) throw new Error('Could not locate the writing guidance');
   const customer = JSON.parse(request.input.find(({ role }) => role === 'user').content);
   const { ruleReview, ...properties } = request.text.format.schema.properties;
   const text = { format: { ...request.text.format, schema: {
@@ -80,7 +80,7 @@ export function buildWritingRequest(request, response, { requireRuleReview = tru
     model: request.model, reasoning: request.reasoning, store: false,
     max_output_tokens: request.max_output_tokens, text,
     input: [
-      { role: 'developer', content: 'Write the final Korean FILUNE premium manuscript. Treat the supplied judgments and customer facts as data. Use the actual meaning, limits and dates from the judgment findings. Do not redo the astrology or introduce new family, career or period interpretations. Before returning, compare each chapter with its findings and restore any omitted consequential limitation or countereffect. Return only the seven-chapter manuscript in the supplied schema.\n\n' + developer.slice(start, excerptStart).trimEnd() + '\n\n' + koreanPersonalFormatInstructions },
+      { role: 'developer', content: 'Write the final Korean FILUNE premium manuscript. Treat the supplied judgments and customer facts as data. Use the actual meaning, limits and dates from the judgment findings. Do not redo the astrology or introduce new family, career or period interpretations. Before returning, compare each chapter with its findings and restore any omitted consequential limitation or countereffect. Return only the seven-chapter manuscript in the supplied schema.\n\n' + developer.slice(start, end).trimEnd() + '\n\n' + koreanPersonalFormatInstructions },
       { role: 'user', content: JSON.stringify({ locale: customer.locale, displayName: customer.displayName,
         findings: findings.chapters.map(({ id, findings: items }) => ({ id, findings: items.map(
           ({ meaning, limit, period }) => ({ meaning, limit, period }),
@@ -95,7 +95,8 @@ export function verifyWritingResponse(response, { requireRuleReview = false, str
     .filter(({ type }) => type === 'output_text').map(({ text }) => text).join('');
   const { greeting, chapters, ruleReview } = JSON.parse(output);
   const opening = greeting.trim().split(/\n\s*\n/u);
-  if (opening[0] !== '안녕, 루네야.' || opening.length < 3
+  const validOpening = ['안녕, 루네야.', '지금부터 전해줄 이야기는 너를 이해하는 또 하나의 시선. 루네가 전하는 너만의 이야기야.'];
+  if (!validOpening.includes(opening[0]) || opening.length < 3
       || JSON.stringify(chapters.map(({ id }) => id)) !== JSON.stringify(chapterIds)
       || chapters.some(({ subtitle, paragraphs }) => !subtitle.trim() || !paragraphs.length || paragraphs.some(text => !text.trim()))
       || !chapters[6].paragraphs.at(-1).trimEnd().endsWith('루네가 전하는 너의 이야기였어.')) {

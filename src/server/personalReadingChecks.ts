@@ -1,6 +1,19 @@
 type Chapter = { id: string; subtitle: string; paragraphs: string[] }
 type Manuscript = { greeting: string; chapters: Chapter[] }
 
+export function personalJudgmentGuidance(standards: string, router: string): { standards: string; router: string } {
+  const withoutSection = (text: string, start: string, end: string) => {
+    const from = text.indexOf(start)
+    const to = text.indexOf(end, from + start.length)
+    if (from < 0 || to < 0) throw new Error('Unable to locate compatibility guidance section')
+    return text.slice(0, from) + text.slice(to)
+  }
+  return {
+    standards: withoutSection(standards, '## 2. 궁합 ', '## 3. 격국'),
+    router: withoutSection(router, '## R-15. 궁합 ', '## R-16. 상품별'),
+  }
+}
+
 export const personalRuleChecks = ['G-01', 'G-14', 'G-15', 'R-06', 'Z-03', 'T-09', 'T-12', 'P-04', 'K-07', 'L-10', 'W-16']
 export const ruleReviewSchema = {
   type: 'array',

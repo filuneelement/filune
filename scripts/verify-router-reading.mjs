@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 import { loadCurrentBRequest } from '../artifacts/review/filune-api-ab/current-b-request.mjs'
 import { applyJudgmentCitationCorrections, applyManuscriptRevision, buildJudgmentRequest, buildManuscriptReviewRequest, buildManuscriptRevisionRequest,
   buildWritingRequest, readManuscriptReview, verifyWritingResponse } from '../artifacts/review/filune-api-ab/split-b.mjs'
-import { hasRuleReview, personalManuscriptIssues, personalRuleChecks } from '../src/server/personalReadingChecks.ts'
+import { hasRuleReview, personalJudgmentGuidance, personalManuscriptIssues, personalRuleChecks } from '../src/server/personalReadingChecks.ts'
 
 globalThis.fetch = () => { throw new Error('Offline verification reached the network') }
 const vite = await createServer({ appType: 'custom', logLevel: 'error',
@@ -28,11 +28,21 @@ try {
     locale: 'ja', referenceTime: input.referenceTime }
   const b = await loadCurrentBRequest()
   const bInstructions = b.input.find(({ role }) => role === 'developer').content.replace(/\r\n/gu, '\n')
-  for (const file of ['00-통합명리라우터.md', '01-현행판단기준.md', '02-원자료참조표.md']) {
-    const rules = (await readFile(new URL('../src/docs/router/' + file, import.meta.url), 'utf8')).trim().replace(/\r\n/gu, '\n')
+  const rulesDir = new URL('../src/docs/router/', import.meta.url)
+  const standards = await readFile(new URL('01-현행판단기준.md', rulesDir), 'utf8')
+  const router = await readFile(new URL('00-통합명리라우터.md', rulesDir), 'utf8')
+  const guidance = personalJudgmentGuidance(standards, router)
+  const index = await readFile(new URL('02-원자료참조표.md', rulesDir), 'utf8')
+  for (const document of [guidance.router, guidance.standards, index]) {
+    const rules = document.trim().replace(/\r\n/gu, '\n')
     assert.ok(bInstructions.includes(rules))
     assert.ok(buildRouterRequest('offline', 'single-premium', input).instructions.replace(/\r\n/gu, '\n').includes(rules))
   }
+  const personalInstructions = buildRouterRequest('offline', 'single-premium', input).instructions
+  const compatibilityInstructions = buildRouterRequest('offline', 'compatibility', pair).instructions
+  assert.doesNotMatch(personalInstructions, /## 2\. 궁합 |## R-15\. 궁합 /u)
+  assert.match(compatibilityInstructions, /## 2\. 궁합 /u)
+  assert.match(compatibilityInstructions, /## R-15\. 궁합 /u)
   assert.deepEqual(b.text.format.schema.properties.ruleReview.items.properties.rule.enum, personalRuleChecks)
   const manuscript = { greeting: '안녕, 루네야.\n\n반가워.\n\n네 이야기를 들려줄게.', chapters: personalRuleChecks.slice(0, 7).map((_, i) => ({
     id: String(i + 1), subtitle: '이야기', paragraphs: i === 3
@@ -61,6 +71,16 @@ try {
   verifyWritingResponse(response({ ...manuscript, ruleReview }), { requireRuleReview: true })
   assert.throws(() => verifyWritingResponse(response(manuscript), { requireRuleReview: true }), /rule_review_missing/u)
   assert.ok(buildJudgmentRequest(b).text.format.schema.required.includes('ruleReview'))
+  const judgmentInstructions = buildJudgmentRequest(b).input.find(({ role }) => role === 'developer').content
+  assert.doesNotMatch(judgmentInstructions, /1\. \*\*재성 통근과 실제 활용\.|7\. \*\*보호와 변화\./u)
+  assert.match(judgmentInstructions, /\| Z-03 \|/u)
+  assert.match(judgmentInstructions, /5\. \*\*인성과 비겁의 역할 변화\./u)
+  assert.doesNotMatch(judgmentInstructions, /13\. \*\*개별 합충에서 연도 전체의 우열/u)
+  assert.doesNotMatch(judgmentInstructions, /10\. \*\*운의 목적과 이동\./u)
+  assert.match(judgmentInstructions, /\| L-02 \|/u)
+  assert.match(judgmentInstructions, /\| L-03 \|/u)
+  assert.match(judgmentInstructions, /해당 명식의 월령·격국·십성·실제 생극합/u)
+  assert.doesNotMatch(judgmentInstructions, /07 자료에서 찾을 문구/u)
   const findings = response({ ruleReview, chapters: manuscript.chapters.map(({ id }) => ({ id, findings: [
     { basis: '모의 내부 용신 판단', meaning: '생활에 드러나는 의미', limit: '한계', period: null,
       sources: [{ filename: '자료.md', excerpt: '모의 근거 문장' }] },
@@ -113,6 +133,18 @@ try {
   for (const [product, payload] of [['single-premium', input], ['compatibility', pair]]) {
     const wire = buildRouterRequest('offline-model-placeholder', product, payload)
     const decoded = JSON.parse(wire.input)
+    if (product === 'compatibility') {
+      const dayStemIds = new Set([decoded.facts.first, decoded.facts.second].flatMap((chart, index) =>
+        chart.current[0].stems.filter(stem => stem.dayMaster).map(stem => (index + 1) + ':' + stem.id)))
+      assert.equal(dayStemIds.size, 2)
+      assert.ok(decoded.pairRelations.stems.every(relation =>
+        !dayStemIds.has(relation.source) && !dayStemIds.has(relation.target)))
+      assert.ok(decoded.pairRelations.stems.length > 0)
+      assert.ok(decoded.pairRelations.branches.every(relation =>
+        relation.participants.length === 2
+        && new Set(relation.participants.map(id => id.split(':')[0])).size === 2
+        && new Set(relation.participants.map(id => id.split(':')[1])).size === 1))
+    }
     assert.ok(wire.instructions.includes('v1.2.1'))
     assert.equal(wire.text.format.schema.required.includes('ruleReview'), product === 'single-premium')
     assert.equal(decoded.sources.length, product === 'compatibility' ? 10 : 9)

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { koreanPersonalFormatInstructions, ruleReviewInstructions, ruleReviewSchema } from '../../../src/server/personalReadingChecks.ts';
+import { koreanPersonalFormatInstructions, personalJudgmentGuidance, ruleReviewInstructions, ruleReviewSchema } from '../../../src/server/personalReadingChecks.ts';
 
 const template = new URL('B-request.template.json', import.meta.url);
 const ruleFiles = [
@@ -14,6 +14,9 @@ export async function loadCurrentBRequest(requestUrl = template) {
     [requestUrl, ...ruleFiles.map(path => new URL(path, import.meta.url))].map(url => readFile(url, 'utf8')),
   );
   const request = JSON.parse(raw);
+  const selected = personalJudgmentGuidance(documents[0], documents[1]);
+  documents[0] = selected.standards;
+  documents[1] = selected.router;
   const developer = request.input.find(({ role }) => role === 'developer');
   const start = developer?.content.indexOf('# FILUNE 현행');
   if (!(start >= 0)) throw new Error('B request is missing the FILUNE rule marker');

@@ -7,7 +7,7 @@ import { buildRouterChart } from '../lib/routerFacts/chart'
 import { branchRelations } from '../lib/routerFacts/branches'
 import { stemRelations } from '../lib/routerFacts/stems'
 import type { BirthInput } from '../lib/canonical/types'
-import { koreanPersonalFormatInstructions, ruleReviewInstructions, ruleReviewSchema } from './personalReadingChecks'
+import { koreanPersonalFormatInstructions, personalJudgmentGuidance, ruleReviewInstructions, ruleReviewSchema } from './personalReadingChecks'
 
 const sourceFiles = import.meta.glob<string>('../docs/router/sources/**/*.md', {
   eager: true, query: '?raw', import: 'default',
@@ -35,7 +35,9 @@ function sourcesFor(pillars: readonly string[]) {
     return { path: relative, excerpts: passages }
   })
 }
-const baseInstructions = [router, standards, sourceIndex].join('\n\n')
+const personalGuidance = personalJudgmentGuidance(standards, router)
+const personalInstructions = [personalGuidance.router, personalGuidance.standards, sourceIndex].join('\n\n')
+const compatibilityInstructions = [router, standards, sourceIndex].join('\n\n')
 type Locale = 'ko' | 'ja' | 'en'
 type PersonalInput = { birth: BirthInput; locale: Locale; referenceTime: string }
 type PairInput = { first: { birth: BirthInput }; second: { birth: BirthInput }; locale: Locale; referenceTime: string;
@@ -51,11 +53,13 @@ function pairFacts(first: ReturnType<typeof buildRouterChart>, second: ReturnTyp
     return { stems: natal.stems.map(identify), branches: natal.branches.map(identify) }
   })
   return {
-    stems: stemRelations('pair', [...a.stems, ...b.stems])
+    stems: stemRelations('pair', [...a.stems, ...b.stems].filter(stem => !stem.dayMaster))
       .filter(relation => relation.source.id[0] !== relation.target.id[0])
       .map(({ source, target, action }) => ({ source: source.id, target: target.id, action })),
     branches: branchRelations('pair', [...a.branches, ...b.branches])
-      .filter(relation => new Set(relation.participants.map(id => id[0])).size === 2),
+      .filter(relation => relation.participants.length === 2
+        && new Set(relation.participants.map(id => id.split(':')[0])).size === 2
+        && new Set(relation.participants.map(id => id.split(':')[1])).size === 1),
   }
 }
 const schema = {
@@ -75,7 +79,7 @@ export function buildRouterRequest(model: string, product: Product, input: Readi
   const sources = sourcesFor(charts.flatMap(chart => chart.calendar.day.status === 'confirmed'
     ? [chart.calendar.day.value.ganZhi] : []))
   const personal = product === 'single-premium'
-  const instructions = [baseInstructions, 'Return the customer-facing result in the supplied JSON response format and requested locale.',
+  const instructions = [personal ? personalInstructions : compatibilityInstructions, 'Return the customer-facing result in the supplied JSON response format and requested locale.',
     personal ? ruleReviewInstructions : '',
     personal && input.locale === 'ko' ? koreanPersonalFormatInstructions : '',
   ].filter(Boolean).join('\n\n')

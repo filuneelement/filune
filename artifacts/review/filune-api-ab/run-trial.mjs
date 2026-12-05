@@ -1,3 +1,4 @@
+// 이전 GPT 단일 호출 및 GPT 판단·집필 분리 시험. 현재 GPT → Claude 시험은 WORKFLOW.md 참조.
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
