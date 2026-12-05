@@ -3,8 +3,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'vite'
 import { loadCurrentBRequest } from '../artifacts/review/filune-api-ab/current-b-request.mjs'
-import { buildJudgmentRequest, buildWritingRequest, verifyWritingResponse } from '../artifacts/review/filune-api-ab/split-b.mjs'
-import { personalManuscriptIssues, personalRuleChecks } from '../src/server/personalReadingChecks.ts'
+import { applyJudgmentCitationCorrections, applyManuscriptRevision, buildJudgmentRequest, buildManuscriptReviewRequest, buildManuscriptRevisionRequest,
+  buildWritingRequest, readManuscriptReview, verifyWritingResponse } from '../artifacts/review/filune-api-ab/split-b.mjs'
+import { hasRuleReview, personalManuscriptIssues, personalRuleChecks } from '../src/server/personalReadingChecks.ts'
 
 globalThis.fetch = () => { throw new Error('Offline verification reached the network') }
 const vite = await createServer({ appType: 'custom', logLevel: 'error',
@@ -40,6 +41,14 @@ try {
         '루네가 전하는 너의 이야기였어.'] : ['모의 원고야.'],
   })) }
   const ruleReview = personalRuleChecks.map(rule => ({ rule, status: 'applied', basis: '모의 근거', finding: '모의 판단' }))
+  const r06 = ruleReview.findIndex(({ rule }) => rule === 'R-06')
+  assert.ok(r06 >= 0)
+  assert.equal(hasRuleReview(ruleReview.filter(({ rule }) => rule !== 'R-06')), false)
+  assert.equal(hasRuleReview(ruleReview.with(r06, { ...ruleReview[r06], status: 'not_applicable' })), false)
+  const r06Order = /first record the useful factor.*Carry forward the R-02 determination into that same review.*hidden stems of the natal month branch.*actually emerges under G-03.*path it resolves.*independent function.*Then record whether the remaining pressure/su
+  assert.match(bInstructions, r06Order)
+  assert.match(buildJudgmentRequest(b).input[0].content, r06Order)
+  assert.match(buildRouterRequest('offline', 'single-premium', input).instructions, r06Order)
   const response = output => ({ status: 'completed', output: [{ type: 'message',
     content: [{ type: 'output_text', text: JSON.stringify(output) }] }] })
   assert.deepEqual(personalManuscriptIssues(manuscript, 'ko'), [])
@@ -58,8 +67,46 @@ try {
   ] })) })
   findings.output.push({ type: 'file_search_call', results: [{ filename: '자료.md', text: '모의 근거 문장' }] })
   const writing = buildWritingRequest(b, findings)
+  const citation = { filename: '자료.md', excerpt: '모의 근거 문장' }
+  const correction = { chapter: '1', finding: 0, source: 0, before: citation,
+    after: { ...citation, excerpt: '근거 문장' } }
+  const corrected = applyJudgmentCitationCorrections(findings, [correction])
+  assert.deepEqual(buildWritingRequest(b, corrected), writing)
+  assert.throws(() => applyJudgmentCitationCorrections(corrected, [correction]), /does not match/u)
+  assert.throws(() => buildWritingRequest(b, applyJudgmentCitationCorrections(findings, [
+    { ...correction, after: { ...citation, excerpt: '검색에 없는 인용' } },
+  ])), /not found in returned passages/u)
   assert.ok(!writing.text.format.schema.required.includes('ruleReview'))
   assert.doesNotMatch(writing.input.find(({ role }) => role === 'user').content, /모의 내부 용신 판단|ruleReview/u)
+  const manuscriptReview = /반환 전 실제 초안의 각 장 첫 판단을.*성격 장의 일주 성향 누락.*수정한 원고만 반환한다/su
+  assert.match(writing.input.find(({ role }) => role === 'developer').content, manuscriptReview)
+  assert.match(bInstructions, manuscriptReview)
+  assert.match(buildRouterRequest('offline', 'single-premium', input).instructions, manuscriptReview)
+  const draft = response(manuscript)
+  const reviewRequest = buildManuscriptReviewRequest(b, findings, draft)
+  const reviewed = JSON.parse(reviewRequest.input[1].content)
+  assert.equal(reviewed.findings.length, 7)
+  assert.equal(reviewed.blocks[0].id, 'opening')
+  assert.equal(reviewed.blocks.at(-1).text, '루네가 전하는 너의 이야기였어.')
+  assert.deepEqual(readManuscriptReview(response({ issues: [] }), draft), [])
+  const issue = { id: '2:0', category: 'clarity', problem: '문장이 모호함', correction: '행동을 분명히 밝힘' }
+  const issues = readManuscriptReview(response({ issues: [issue] }), draft)
+  assert.throws(() => readManuscriptReview(response({ issues: [issue, issue] }), draft), /duplicate/u)
+  const revisionRequest = buildManuscriptRevisionRequest(b, findings, draft, issues)
+  assert.deepEqual(JSON.parse(revisionRequest.input[1].content).issues, issues)
+  const revised = applyManuscriptRevision(draft, response({
+    replacements: [{ id: '2:0', text: '배운 내용을 비교해 중요한 차이를 찾아.' }],
+  }), issues)
+  const revisedManuscript = JSON.parse(revised.output[0].content[0].text)
+  const expected = structuredClone(manuscript)
+  expected.chapters[1].paragraphs[0] = '배운 내용을 비교해 중요한 차이를 찾아.'
+  assert.deepEqual(revisedManuscript, expected)
+  assert.throws(() => applyManuscriptRevision(draft, response({
+    replacements: [{ id: '1:0', text: '표시되지 않은 문단이야.' }],
+  }), issues), /Unexpected editorial replacement/u)
+  assert.throws(() => applyManuscriptRevision(draft, response({
+    replacements: [{ id: '7:0', text: '2021년 8월 ~ 2030년 8월' }],
+  }), [{ ...issue, id: '7:0' }]), /changed a manuscript date/u)
   const duplicateReview = [...ruleReview.slice(0, -1), ruleReview[0]]
   assert.throws(() => verifyWritingResponse(response({ ...manuscript, ruleReview: duplicateReview }),
     { requireRuleReview: true }), /rule_review_missing/u)
@@ -81,8 +128,9 @@ try {
       assert.equal(chart.nextYearParentGreatLuckId, scopes[1].period.id)
       assert.ok(chart.next.every(scope => scope.period.id !== scopes[1].period.id))
       assert.notEqual(scopes[2].period.id, chart.next.at(-1).period.id)
-      for (const scope of scopes) {
+      for (const scope of [...scopes, ...chart.next]) {
         const branchIds = new Set(scope.branches.map(branch => branch.id))
+        assert.ok(scope.branch.relations.every(({ kind }) => !['break', 'harm', 'wonjin'].includes(kind)))
         assert.ok(scope.branch.relations.every(relation => relation.participants.every(id => branchIds.has(id))))
         assert.ok(scope.branch.directedActions.every(path => branchIds.has(path.source) && branchIds.has(path.target)))
       }

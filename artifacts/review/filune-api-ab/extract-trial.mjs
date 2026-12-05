@@ -14,7 +14,16 @@ const koreanChapterTitles = [
 ];
 for (const variant of process.argv[2] ? [process.argv[2]] : ['A', 'B']) {
   if (!['A', 'B'].includes(variant)) throw new Error('Expected A or B');
-  const { data, requestId } = JSON.parse(await readFile(local(variant + '-response.private.json'), 'utf8'));
+  let responseFile = variant + '-response.private.json';
+  if (variant === 'B') {
+    try {
+      await readFile(local('B-review-submission.private.json'), 'utf8');
+      responseFile = 'B-final-response.private.json';
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  const { data, requestId } = JSON.parse(await readFile(local(responseFile), 'utf8'));
   const searches = data.output.filter(({ type }) => type === 'file_search_call');
   const output = data.output.flatMap(({ content }) => content ?? [])
     .filter(({ type }) => type === 'output_text').map(({ text }) => text).join('');

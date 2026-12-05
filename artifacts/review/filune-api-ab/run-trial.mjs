@@ -1,7 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { buildJudgmentRequest, buildWritingRequest, verifyWritingResponse } from './split-b.mjs';
+import { applyJudgmentCitationCorrections, applyManuscriptRevision, buildJudgmentRequest, buildManuscriptReviewRequest,
+  buildManuscriptRevisionRequest, buildWritingRequest, readManuscriptReview, verifyWritingResponse } from './split-b.mjs';
 import { loadCurrentBRequest } from './current-b-request.mjs';
 
 const key = process.env.OPENAI_API_KEY;
@@ -120,7 +121,11 @@ if (process.argv[2] === 'prepare') {
       console.log(JSON.stringify({ stage: prefix, status: result.data.status, usage: result.data.usage }));
       return result;
     }
-    const judgment = await executeStage('B-judgment', () => buildJudgmentRequest(request), true);
+    const originalJudgment = await executeStage('B-judgment', () => buildJudgmentRequest(request), true);
+    const citationCorrections = await optional('B-judgment-citation-corrections.private.json');
+    const judgment = citationCorrections
+      ? { ...originalJudgment, data: applyJudgmentCitationCorrections(originalJudgment.data, citationCorrections) }
+      : originalJudgment;
     const submittedJudgment = await optional('B-judgment-request.private.json');
     const requireRuleReview = !submittedJudgment || submittedJudgment.text.format.schema.required.includes('ruleReview');
     if (mode === 'trace') {
@@ -132,7 +137,25 @@ if (process.argv[2] === 'prepare') {
     const manuscript = await executeStage('B', () => buildWritingRequest(request, judgment.data, { requireRuleReview }), false);
     const submittedWriting = await optional('B-request.private.json');
     const strictFormat = !submittedWriting || submittedWriting.input[0].content.includes('Use chapter IDs 1 through 7 in order.');
-    console.log(JSON.stringify({ structure: 'verified', ...verifyWritingResponse(manuscript.data, { strictFormat }) }));
+    const draftFormat = verifyWritingResponse(manuscript.data, { strictFormat });
+    const review = await executeStage('B-review', () =>
+      buildManuscriptReviewRequest(request, judgment.data, manuscript.data), false);
+    const issues = readManuscriptReview(review.data, manuscript.data);
+    let final = manuscript;
+    let revisionUsage = null;
+    if (issues.length) {
+      const revision = await executeStage('B-revision', () =>
+        buildManuscriptRevisionRequest(request, judgment.data, manuscript.data, issues), false);
+      final = { ...manuscript, data: applyManuscriptRevision(manuscript.data, revision.data, issues, { strictFormat }) };
+      revisionUsage = revision.data.usage ?? null;
+    }
+    const finalFormat = verifyWritingResponse(final.data, { strictFormat });
+    await save('B-final-response.private.json', final);
+    const evaluation = { format: { draft: draftFormat, final: finalFormat }, editorial: {
+      issues, appliedReplacements: issues.length, reviewUsage: review.data.usage ?? null, revisionUsage,
+    } };
+    await save('B-evaluation.private.json', evaluation);
+    console.log(JSON.stringify({ structure: 'verified', editorialIssues: issues.length, ...finalFormat }));
     process.exit();
   }
   const lock = local(variant + '-submission.private.json');
