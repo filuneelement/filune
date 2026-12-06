@@ -43,8 +43,13 @@ async function readJudgment(path) {
         'Source excerpt missing for chapter ' + id + ': ' + source)
     }
   }
+  const child = data.chapters[3].childBenefit
+  requireCondition(child && [child.stars, child.palace, child.effectOnStructure, child.receivedBenefit, child.limit].every(isText),
+    'Chapter 4 requires separate child stars, palace, actual effects, received benefit and limits')
   return { raw, chapters: data.chapters }
 }
+
+const visibleCharacters = value => [...value.replace(/\r?\n/gu, '').replace(/[#*_`~]/gu, '')].length
 
 function parseDraft(raw) {
   const text = raw.replace(/\r\n/gu, '\n').trim()
@@ -55,7 +60,7 @@ function parseDraft(raw) {
     .slice(match.index + match[0].length, headings[index + 1]?.index)
     .trim().split(/\n(?=---\s*(?:\n|$))/u)[0].trim())
   const greeting = text.slice(0, headings[0].index).trim()
-  requireCondition(greeting.startsWith('안녕, 루네야.') && text.endsWith('루네가 전하는 너의 이야기였어.'),
+  requireCondition((greeting.startsWith('안녕, 루네야.') || greeting.startsWith('지금부터 전해줄 이야기는 너를 이해하는 또 하나의 시선. 루네가 전하는 너만의 이야기야.')) && text.endsWith('루네가 전하는 너의 이야기였어.'),
     'Draft is missing its introduction or closing')
   const chapters = sections.map((section, index) => {
     const [subtitle, ...paragraphs] = section.split(/\n\n+/u).map(part => part.replace(/^### /u, '').trim())
@@ -63,10 +68,14 @@ function parseDraft(raw) {
   })
   requireCondition(chapters.every(chapter => isText(chapter.subtitle) && chapter.paragraphs.length),
     'Every chapter must have a subtitle and body')
+  const childSection = sections[3].split(/자식과의 인연/u)[1] ?? ''
+  requireCondition(!/명식만으로[^.!?\n]*(?:어렵|어려|알 수 없|확인할 수 없)/u.test(childSection),
+    'Child section contains an internal limitation instead of a received-benefit finding')
   const issues = personalManuscriptIssues({ greeting, chapters }, 'ko')
   requireCondition(!issues.length, 'Draft format failed: ' + issues.join(', '))
   return { sections, bodyCharacters: [...chapters.flatMap(({ subtitle, paragraphs }) =>
-    [subtitle, ...paragraphs]).join('')].length }
+    [subtitle, ...paragraphs]).join('')].length,
+    visibleCharacters: visibleCharacters(text), chapterCharacters: sections.map(visibleCharacters) }
 }
 
 const [stage, directory] = process.argv.slice(2)
@@ -85,10 +94,10 @@ if (stage === 'seal') {
   const seal = JSON.parse(await readFile(path('judgment-seal.private.json'), 'utf8'))
   requireCondition(seal.judgmentHash === hash(judgment.raw), 'Judgment changed after it was sealed')
   const draft = await readFile(path('draft.md'), 'utf8')
-  const { sections, bodyCharacters } = parseDraft(draft)
+  const { sections, bodyCharacters, visibleCharacters: totalCharacters, chapterCharacters } = parseDraft(draft)
   const draftHash = hash(draft)
   if (stage === 'inspect') {
-    console.log(JSON.stringify({ judgmentHash: seal.judgmentHash, draftHash, bodyCharacters }, null, 2))
+    console.log(JSON.stringify({ judgmentHash: seal.judgmentHash, draftHash, bodyCharacters, visibleCharacters: totalCharacters, chapterCharacters }, null, 2))
   } else {
     const review = JSON.parse(await readFile(path('review.private.json'), 'utf8'))
     requireCondition(review.judgmentHash === seal.judgmentHash && review.draftHash === draftHash,
@@ -99,7 +108,20 @@ if (stage === 'seal') {
       requireCondition(status === 'ready' && isText(explanation), 'Unresolved chapter: ' + id)
       requireCondition(isText(checkedText) && normalize(sections[index]).includes(normalize(checkedText)),
         'Reviewed text missing from chapter ' + id)
+      requireCondition(normalize(checkedText).length >= 12 && !['아버지와의 인연', '어머니와의 인연', '자식과의 인연'].includes(normalize(checkedText)),
+        'Reviewed text must be a substantive passage from chapter ' + id)
     }
+    const childReview = review.childBenefit
+    requireCondition(childReview && [childReview.checkedText, childReview.basis, childReview.explanation].every(isText),
+      'Missing separate review of received child benefit')
+    const childSection = sections[3].split(/자식과의 인연/u)[1]
+    requireCondition(childSection && normalize(childReview.checkedText).length >= 12 && normalize(childSection).includes(normalize(childReview.checkedText)),
+      'Child benefit review must quote the child passage')
+    requireCondition(review.lengthReview && review.lengthReview.visibleCharacters === totalCharacters &&
+      JSON.stringify(review.lengthReview.chapterCharacters) === JSON.stringify(chapterCharacters),
+      'Length review must match inspected total and chapter counts')
+    requireCondition(totalCharacters >= 11500 || isText(review.lengthReview.shortfallReason),
+      'Short manuscript requires a reason after checking omitted judgments')
     requireCondition(isText(review.overall) && Array.isArray(review.unresolved) && !review.unresolved.length,
       'Whole-manuscript review is incomplete or has unresolved issues')
     await writeFile(path('final.md'), draft, { flag: 'wx' })
