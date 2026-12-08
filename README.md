@@ -29,6 +29,11 @@ to apply to each purchase.
   Responses JSON Schema support and capacity for the actual request and output.
   The transport byte cap is configurable with `FILUNE_READING_MAX_REQUEST_BYTES`.
 
+The `FILUNE-JUDGMENT-LAB` folder at the repository root is the source for the reading documents.
+The approved manuscripts, expert originals, excerpt anchors, and day-pillar content
+are held locally. Restore them from authorized copies before running a local sync
+or a trial that uses those files.
+
 ## Japanese municipality data
 
 `src/data/japanMunicipalities.json` contains prefecture and municipality representative coordinates derived from [Geolonia japanese-addresses-v2](https://github.com/geolonia/japanese-addresses-v2). The data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and is based on the Japan Digital Agency Address Base Registry.

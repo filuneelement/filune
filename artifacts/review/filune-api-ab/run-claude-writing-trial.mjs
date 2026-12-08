@@ -27,7 +27,7 @@ if (!judgmentDirectoryArg || !outputDirectoryArg || (mode && mode !== '--send') 
 }
 const judgmentDirectory = path.resolve(judgmentDirectoryArg)
 const trialDirectory = path.resolve(outputDirectoryArg)
-const labWriting = path.resolve(repositoryRoot, '../FILUNE-JUDGMENT-LAB/writing')
+const labWriting = path.resolve(repositoryRoot, 'FILUNE-JUDGMENT-LAB/writing')
 const model = process.env.FILUNE_CLAUDE_MODEL?.trim()
 if (!model) throw new Error('Set FILUNE_CLAUDE_MODEL before preparing the request.')
 const apiKey = mode === '--send' ? process.env.ANTHROPIC_API_KEY : undefined

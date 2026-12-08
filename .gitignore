@@ -2,3 +2,21 @@ node_modules/
 dist/
 *.tsbuildinfo
 artifacts/hybrid/live-*/
+
+# Keep locally held reading material and API data out of Git.
+/FILUNE-JUDGMENT-LAB/references/
+/FILUNE-JUDGMENT-LAB/writing/approved-examples/
+/FILUNE-JUDGMENT-LAB/compatibility/references/
+/FILUNE-JUDGMENT-LAB/day-pillars/
+/FILUNE-JUDGMENT-LAB/results/
+/FILUNE-JUDGMENT-LAB/test-inputs/
+/scripts/fixtures/reading-example-anchors.json
+*.private.*
+.env
+.env.*
+!.env.example
+*.log
+*.tmp
+*.bak
+/artifacts/review/*.zip
+/filune-tracked-files-*.zip
