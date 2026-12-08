@@ -1,24 +1,28 @@
 import assert from 'node:assert/strict'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'vite'
-import { loadCurrentBRequest } from '../artifacts/review/filune-api-ab/current-b-request.mjs'
-import { applyJudgmentCitationCorrections, applyManuscriptRevision, buildJudgmentRequest, buildManuscriptReviewRequest, buildManuscriptRevisionRequest,
-  buildWritingRequest, readManuscriptReview, verifyWritingResponse } from '../artifacts/review/filune-api-ab/split-b.mjs'
-import { hasRuleReview, personalJudgmentGuidance, personalManuscriptIssues, personalRuleChecks } from '../src/server/personalReadingChecks.ts'
+import { hasRuleReview, personalManuscriptIssues, personalRuleChecks } from '../src/server/personalReadingChecks.ts'
 
 globalThis.fetch = () => { throw new Error('Offline verification reached the network') }
 const vite = await createServer({ appType: 'custom', logLevel: 'error',
   server: { middlewareMode: true, hmr: false, ws: false } })
 const db = new DatabaseSync(':memory:')
 try {
-  const [{ buildRouterRequest }, { servePaidReading }, { resolveRouterBranchFacts }] = await Promise.all([
+  const [router, { servePaidReading }, { resolveRouterBranchFacts }] = await Promise.all([
     vite.ssrLoadModule('/src/server/routerReading.ts'), vite.ssrLoadModule('/src/server/paidReading.ts'),
     vite.ssrLoadModule('/src/lib/routerFacts/branches.ts'),
   ])
+  const { buildRouterRequest } = router
+  const compatibilityVersion = router.compatibilityPromptVersion ?? router.promptVersion
+  assert.equal(compatibilityVersion, 'router-v1.2.1')
+  // The checked-in Worker still exports a single version for both products.
+  const personalV4 = router.compatibilityPromptVersion
+    ? await vite.ssrLoadModule('/src/server/personalReadingV4.ts') : undefined
+  const personalVersion = personalV4?.personalPromptVersion ?? router.promptVersion
+  const reviewRules = personalV4?.personalV4RuleChecks ?? personalRuleChecks
+  const validateReview = personalV4?.hasPersonalV4Review ?? hasRuleReview
   db.exec(await readFile(new URL('../migrations/0001_paid_readings.sql', import.meta.url), 'utf8'))
-  const output = new URL('../artifacts/review/router-direct/', import.meta.url)
-  await mkdir(output, { recursive: true })
   const birthplace = { code: 'KR:Seoul', countryCode: 'KR', region: '서울', city: '서울', displayName: '서울',
     latitude: 37.5665, longitude: 126.978, timezone: 'Asia/Seoul', standardMeridian: 135 }
   const birth = { date: { year: 1990, month: 2, day: 12 }, time: { known: true, value: { hour: 9, minute: 0 } },
@@ -26,39 +30,89 @@ try {
   const input = { birth, locale: 'ko', referenceTime: '2026-12-01T00:00:00.000Z' }
   const pair = { first: { birth }, second: { birth: { ...birth, date: { year: 1992, month: 8, day: 16 }, gender: '女性' } },
     locale: 'ja', referenceTime: input.referenceTime }
-  const b = await loadCurrentBRequest()
-  const bInstructions = b.input.find(({ role }) => role === 'developer').content.replace(/\r\n/gu, '\n')
-  const rulesDir = new URL('../src/docs/router/', import.meta.url)
-  const standards = await readFile(new URL('01-현행판단기준.md', rulesDir), 'utf8')
-  const router = await readFile(new URL('00-통합명리라우터.md', rulesDir), 'utf8')
-  const guidance = personalJudgmentGuidance(standards, router)
-  const index = await readFile(new URL('02-원자료참조표.md', rulesDir), 'utf8')
-  for (const document of [guidance.router, guidance.standards, index]) {
-    const rules = document.trim().replace(/\r\n/gu, '\n')
-    assert.ok(bInstructions.includes(rules))
-    assert.ok(buildRouterRequest('offline', 'single-premium', input).instructions.replace(/\r\n/gu, '\n').includes(rules))
-  }
-  const personalInstructions = buildRouterRequest('offline', 'single-premium', input).instructions
+  const personalRequest = buildRouterRequest('offline', 'single-premium', input)
+  const normalizeLines = text => text.replace(/\r\n/gu, '\n')
+  const personalInstructions = normalizeLines(personalRequest.instructions)
   const compatibilityInstructions = buildRouterRequest('offline', 'compatibility', pair).instructions
-  assert.doesNotMatch(personalInstructions, /## 2\. 궁합 |## R-15\. 궁합 /u)
+  const labRules = new URL('../FILUNE-JUDGMENT-LAB/rules/', import.meta.url)
+  const rules = (await readdir(labRules)).filter(name => name.endsWith('.md'))
+  assert.deepEqual(rules.filter(name => name.startsWith('FILUNE-Common-Rules-Integrated')),
+    ['FILUNE-Common-Rules-Integrated-v4.1.md'])
+  assert.equal(rules.filter(name => name.startsWith('FILUNE-Gyeok-')).length, 8)
+  const documents = await Promise.all(rules.map(async name => [name,
+    normalizeLines(await readFile(new URL(name, labRules), 'utf8')).trim(),
+  ]))
+  const common = documents.find(([name]) => name === 'FILUNE-Common-Rules-Integrated-v4.1.md')[1]
+  assert.match(common, /^# FILUNE 공통 판단 규칙 통합본 v4\.1 — 01~12장\s*$/mu)
+  assert.match(common, /본기가 비겁인 미투출 예외/u)
+  assert.match(common, /원국의 기의 맺힘을 기준으로 해당 운에 대한 반응과 기존 기능의 강화·약화·정지·회복을 판단한다\./u)
+  assert.match(common, /\| 년지 \| 조상궁 \|/u)
+  assert.match(common, /부모궁의 판단은 월지로 한정한다\./u)
+  assert.doesNotMatch(common, /조상덕|조상·부친|조상과의 인연/u)
+  assert.deepEqual([...common.matchAll(/^#### ([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ])\. /gmu)].map(([, chapter]) => chapter),
+    [...'ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ'])
+  if (personalV4) {
+    assert.equal(personalVersion, 'judgment-lab-v4.1')
+    for (const [name, text] of documents) assert.ok(personalInstructions.includes(text), name)
+    const bundledGuide = new URL('../src/docs/judgment-lab/writing/FILUNE-Interpretation-Writing-Guide.md', import.meta.url)
+    assert.ok(personalInstructions.includes(normalizeLines(await readFile(bundledGuide, 'utf8')).trim()))
+    assert.doesNotMatch(personalInstructions, /조상덕|조상·부친|조상과의 인연|v1\.2\.1|# 원자료 참조표/u)
+  }
+  assert.doesNotMatch(personalInstructions, /FILUNE-Common-Rules-Integrated-v4\.md|## 2\. 궁합 |## R-15\. 궁합 /u)
   assert.match(compatibilityInstructions, /## 2\. 궁합 /u)
   assert.match(compatibilityInstructions, /## R-15\. 궁합 /u)
-  assert.deepEqual(b.text.format.schema.properties.ruleReview.items.properties.rule.enum, personalRuleChecks)
-  const manuscript = { greeting: '안녕, 루네야.\n\n반가워.\n\n네 이야기를 들려줄게.', chapters: personalRuleChecks.slice(0, 7).map((_, i) => ({
+  assert.doesNotMatch(compatibilityInstructions, /FILUNE 공통 판단 규칙 통합본/u)
+  assert.deepEqual(personalRequest.text.format.schema.properties.ruleReview.items.properties.rule.enum, reviewRules)
+  const primary = new URL('../src/docs/router/sources/primary/', import.meta.url)
+  const [examples, relations] = await Promise.all([
+    readFile(new URL('07-사주풀이예시.md', primary), 'utf8'),
+    readFile(new URL('06-합충형파해.md', primary), 'utf8'),
+  ])
+  const locations = personalV4
+    ? JSON.parse(await readFile(new URL('07-사주풀이예시.excerpts.json', primary), 'utf8'))
+    : JSON.parse(personalRequest.input).sources.find(source => source.path === 'primary/07-사주풀이예시.md').excerpts
+      .map(({ from, to }) => ({ from, to }))
+  const selections = personalV4
+    ? await readFile(new URL('./fixtures/reading-example-anchors.json', import.meta.url), 'utf8').then(JSON.parse)
+      .catch(error => { if (error.code !== 'ENOENT') throw error })
+    : undefined
+  const sourceKey = text => text.replace(/<[^>]+>/gu, '')
+    .replace(/&lt;/gu, '<').replace(/&gt;/gu, '>').replace(/&quot;/gu, '"').replace(/&#x27;/gu, "'").replace(/&amp;/gu, '&')
+    .normalize('NFKC').replace(/[\s\p{Cf}]/gu, '')
+  assert.equal(locations.length, 15)
+  if (selections) {
+    assert.deepEqual(locations.map(location => location.legacyLines), selections.map(selection => selection.legacyLines))
+  }
+  const exampleLines = normalizeLines(examples).split('\n')
+  const expectedExcerpts = locations.map((location, index) => {
+    const { from, to } = location
+    assert.ok(from >= 1 && from <= to && from <= exampleLines.length)
+    if (personalV4) assert.ok(to <= exampleLines.length)
+    const text = exampleLines.slice(from - 1, to).join('\n')
+    if (personalV4) assert.equal((text.match(/<table>/gu) ?? []).length, (text.match(/<\/table>/gu) ?? []).length)
+    if (selections) {
+      const normalized = sourceKey(text)
+      assert.ok(normalized.includes(sourceKey(selections[index].start)), 'Starting anchor for ' + location.legacyLines)
+      assert.ok(normalized.includes(sourceKey(selections[index].end)), 'Ending anchor for ' + location.legacyLines)
+    }
+    return { ...location, text }
+  })
+  if (personalV4) {
+    assert.match(relations, /<table>[\s\S]*?<\/table>/u)
+    assert.match(expectedExcerpts.find(excerpt => excerpt.legacyLines[0] === 3025).text, /13\) 궁합 보는 법/u)
+  }
+  const manuscript = { greeting: '안녕, 루네야.\n\n반가워.\n\n네 이야기를 들려줄게.', chapters: Array.from({ length: 7 }, (_, i) => ({
     id: String(i + 1), subtitle: '이야기', paragraphs: i === 3
       ? ['아버지와의 인연', '어머니와의 인연', '자식과의 인연']
       : i === 6 ? ['2020년 8월 ~ 2030년 8월', '2026년 11월 7일 ~ 2026년 12월 7일', '2026년 12월 1일',
         '루네가 전하는 너의 이야기였어.'] : ['모의 원고야.'],
   })) }
-  const ruleReview = personalRuleChecks.map(rule => ({ rule, status: 'applied', basis: '모의 근거', finding: '모의 판단' }))
-  const r06 = ruleReview.findIndex(({ rule }) => rule === 'R-06')
-  assert.ok(r06 >= 0)
-  assert.equal(hasRuleReview(ruleReview.filter(({ rule }) => rule !== 'R-06')), false)
-  assert.equal(hasRuleReview(ruleReview.with(r06, { ...ruleReview[r06], status: 'not_applicable' })), false)
-  const r06Order = /first record the useful factor.*Carry forward the R-02 determination into that same review.*hidden stems of the natal month branch.*actually emerges under G-03.*path it resolves.*independent function.*Then record whether the remaining pressure/su
-  assert.match(bInstructions, r06Order)
-  assert.match(buildJudgmentRequest(b).input[0].content, r06Order)
-  assert.match(buildRouterRequest('offline', 'single-premium', input).instructions, r06Order)
+  const ruleReview = reviewRules.map(rule => ({ rule, status: 'applied', basis: '모의 근거', finding: '모의 판단' }))
+  const summary = ruleReview.findIndex(({ rule }) => rule === (personalV4 ? '12' : 'R-06'))
+  assert.ok(summary >= 0)
+  assert.equal(validateReview(ruleReview.filter((_, index) => index !== summary)), false)
+  assert.equal(validateReview(ruleReview.with(summary, { ...ruleReview[summary], status: 'not_applicable' })), false)
+  assert.equal(validateReview([...ruleReview.slice(0, -1), ruleReview[0]]), false)
   const response = output => ({ status: 'completed', output: [{ type: 'message',
     content: [{ type: 'output_text', text: JSON.stringify(output) }] }] })
   assert.deepEqual(personalManuscriptIssues(manuscript, 'ko'), [])
@@ -68,68 +122,6 @@ try {
   changed.chapters[0].paragraphs[0] = '용신은 지지에서 힘을 얻어.'
   assert.deepEqual(new Set(personalManuscriptIssues(changed, 'ko')),
     new Set(['family_headings', 'astrology_terminology', 'period_granularity', 'period_headings']))
-  verifyWritingResponse(response({ ...manuscript, ruleReview }), { requireRuleReview: true })
-  assert.throws(() => verifyWritingResponse(response(manuscript), { requireRuleReview: true }), /rule_review_missing/u)
-  assert.ok(buildJudgmentRequest(b).text.format.schema.required.includes('ruleReview'))
-  const judgmentInstructions = buildJudgmentRequest(b).input.find(({ role }) => role === 'developer').content
-  assert.doesNotMatch(judgmentInstructions, /1\. \*\*재성 통근과 실제 활용\.|7\. \*\*보호와 변화\./u)
-  assert.match(judgmentInstructions, /\| Z-03 \|/u)
-  assert.match(judgmentInstructions, /5\. \*\*인성과 비겁의 역할 변화\./u)
-  assert.doesNotMatch(judgmentInstructions, /13\. \*\*개별 합충에서 연도 전체의 우열/u)
-  assert.doesNotMatch(judgmentInstructions, /10\. \*\*운의 목적과 이동\./u)
-  assert.match(judgmentInstructions, /\| L-02 \|/u)
-  assert.match(judgmentInstructions, /\| L-03 \|/u)
-  assert.match(judgmentInstructions, /해당 명식의 월령·격국·십성·실제 생극합/u)
-  assert.doesNotMatch(judgmentInstructions, /07 자료에서 찾을 문구/u)
-  const findings = response({ ruleReview, chapters: manuscript.chapters.map(({ id }) => ({ id, findings: [
-    { basis: '모의 내부 용신 판단', meaning: '생활에 드러나는 의미', limit: '한계', period: null,
-      sources: [{ filename: '자료.md', excerpt: '모의 근거 문장' }] },
-  ] })) })
-  findings.output.push({ type: 'file_search_call', results: [{ filename: '자료.md', text: '모의 근거 문장' }] })
-  const writing = buildWritingRequest(b, findings)
-  const citation = { filename: '자료.md', excerpt: '모의 근거 문장' }
-  const correction = { chapter: '1', finding: 0, source: 0, before: citation,
-    after: { ...citation, excerpt: '근거 문장' } }
-  const corrected = applyJudgmentCitationCorrections(findings, [correction])
-  assert.deepEqual(buildWritingRequest(b, corrected), writing)
-  assert.throws(() => applyJudgmentCitationCorrections(corrected, [correction]), /does not match/u)
-  assert.throws(() => buildWritingRequest(b, applyJudgmentCitationCorrections(findings, [
-    { ...correction, after: { ...citation, excerpt: '검색에 없는 인용' } },
-  ])), /not found in returned passages/u)
-  assert.ok(!writing.text.format.schema.required.includes('ruleReview'))
-  assert.doesNotMatch(writing.input.find(({ role }) => role === 'user').content, /모의 내부 용신 판단|ruleReview/u)
-  const manuscriptReview = /반환 전 실제 초안의 각 장 첫 판단을.*성격 장의 일주 성향 누락.*수정한 원고만 반환한다/su
-  assert.match(writing.input.find(({ role }) => role === 'developer').content, manuscriptReview)
-  assert.match(bInstructions, manuscriptReview)
-  assert.match(buildRouterRequest('offline', 'single-premium', input).instructions, manuscriptReview)
-  const draft = response(manuscript)
-  const reviewRequest = buildManuscriptReviewRequest(b, findings, draft)
-  const reviewed = JSON.parse(reviewRequest.input[1].content)
-  assert.equal(reviewed.findings.length, 7)
-  assert.equal(reviewed.blocks[0].id, 'opening')
-  assert.equal(reviewed.blocks.at(-1).text, '루네가 전하는 너의 이야기였어.')
-  assert.deepEqual(readManuscriptReview(response({ issues: [] }), draft), [])
-  const issue = { id: '2:0', category: 'clarity', problem: '문장이 모호함', correction: '행동을 분명히 밝힘' }
-  const issues = readManuscriptReview(response({ issues: [issue] }), draft)
-  assert.throws(() => readManuscriptReview(response({ issues: [issue, issue] }), draft), /duplicate/u)
-  const revisionRequest = buildManuscriptRevisionRequest(b, findings, draft, issues)
-  assert.deepEqual(JSON.parse(revisionRequest.input[1].content).issues, issues)
-  const revised = applyManuscriptRevision(draft, response({
-    replacements: [{ id: '2:0', text: '배운 내용을 비교해 중요한 차이를 찾아.' }],
-  }), issues)
-  const revisedManuscript = JSON.parse(revised.output[0].content[0].text)
-  const expected = structuredClone(manuscript)
-  expected.chapters[1].paragraphs[0] = '배운 내용을 비교해 중요한 차이를 찾아.'
-  assert.deepEqual(revisedManuscript, expected)
-  assert.throws(() => applyManuscriptRevision(draft, response({
-    replacements: [{ id: '1:0', text: '표시되지 않은 문단이야.' }],
-  }), issues), /Unexpected editorial replacement/u)
-  assert.throws(() => applyManuscriptRevision(draft, response({
-    replacements: [{ id: '7:0', text: '2021년 8월 ~ 2030년 8월' }],
-  }), [{ ...issue, id: '7:0' }]), /changed a manuscript date/u)
-  const duplicateReview = [...ruleReview.slice(0, -1), ruleReview[0]]
-  assert.throws(() => verifyWritingResponse(response({ ...manuscript, ruleReview: duplicateReview }),
-    { requireRuleReview: true }), /rule_review_missing/u)
   for (const [product, payload] of [['single-premium', input], ['compatibility', pair]]) {
     const wire = buildRouterRequest('offline-model-placeholder', product, payload)
     const decoded = JSON.parse(wire.input)
@@ -145,10 +137,14 @@ try {
         && new Set(relation.participants.map(id => id.split(':')[0])).size === 2
         && new Set(relation.participants.map(id => id.split(':')[1])).size === 1))
     }
-    assert.ok(wire.instructions.includes('v1.2.1'))
+    assert.equal(wire.instructions.includes('v1.2.1'), product === 'compatibility' || !personalV4)
     assert.equal(wire.text.format.schema.required.includes('ruleReview'), product === 'single-premium')
     assert.equal(decoded.sources.length, product === 'compatibility' ? 10 : 9)
     assert.ok(decoded.sources.every(source => source.text?.length > 100 || source.excerpts?.every(excerpt => excerpt.text.length > 100)))
+    assert.deepEqual(decoded.sources.find(source => source.path === 'primary/07-사주풀이예시.md').excerpts, expectedExcerpts)
+    assert.equal(normalizeLines(decoded.sources.find(source => source.path === 'primary/06-합충형파해.md').text),
+      normalizeLines(relations))
+    assert.doesNotMatch(wire.instructions + wire.input, /FILUNE_삼주_궁합_판단_규칙|FILUNE_60일주_01-60/u)
     assert.doesNotMatch(wire.input, /"(natalJudgments|structuralSuccess|outcomes|writingGuide|semanticUnits|evidenceIds)"/u)
     for (const chart of product === 'compatibility' ? [decoded.facts.first, decoded.facts.second] : [decoded.facts]) {
       const scopes = chart.current
@@ -162,16 +158,31 @@ try {
       assert.notEqual(scopes[2].period.id, chart.next.at(-1).period.id)
       for (const scope of [...scopes, ...chart.next]) {
         const branchIds = new Set(scope.branches.map(branch => branch.id))
-        assert.ok(scope.branch.relations.every(({ kind }) => !['break', 'harm', 'wonjin'].includes(kind)))
-        assert.ok(scope.branch.relations.every(relation => relation.participants.every(id => branchIds.has(id))))
-        assert.ok(scope.branch.directedActions.every(path => branchIds.has(path.source) && branchIds.has(path.target)))
+        if (product === 'compatibility' || !personalV4) {
+          assert.ok(scope.branch.relations.every(({ kind }) => !['break', 'harm', 'wonjin'].includes(kind)))
+          assert.ok(scope.branch.relations.every(relation => relation.participants.every(id => branchIds.has(id))))
+          assert.ok(scope.branch.directedActions.every(path => branchIds.has(path.source) && branchIds.has(path.target)))
+        } else {
+          assert.deepEqual(Object.keys(scope).sort(), [
+            'branches', ...(scope.period ? ['period'] : []), 'scope', 'stages', 'stems',
+          ])
+          assert.ok(scope.branches.every(({ hidden }) => hidden.some(item => item.role === 'main')))
+          assert.deepEqual(scope.stages.map(stage => stage.stem), scope.stems.map(stem => stem.id))
+        }
       }
     }
     const body = JSON.stringify(wire)
     assert.ok(Buffer.byteLength(body) < 2_000_000)
-    await writeFile(new URL(product + '-request.synthetic.json', output), body + '\n')
     console.log(product, Buffer.byteLength(body), 'bytes')
   }
+  const unknownTime = buildRouterRequest('offline', 'single-premium', {
+    ...input, birth: { ...birth, time: { known: false } }, locale: 'en',
+  })
+  const { facts: unknownTimeFacts } = JSON.parse(unknownTime.input)
+  assert.notEqual(unknownTimeFacts.calendar.time.status, 'confirmed')
+  assert.ok(unknownTimeFacts.current.every(scope => scope.stems.every(stem => stem.position !== 'time')))
+  if (personalV4) assert.ok(unknownTime.instructions.includes('FILUNE 고객용 개인 종합 통변 집필 기준'))
+
   const { openAIReadingProvider } = await vite.ssrLoadModule('/src/server/openAIReading.ts')
   const openAI = openAIReadingProvider({ OPENAI_API_KEY: 'offline', FILUNE_READING_MODEL: 'offline' })
   const originalFetch = globalThis.fetch
@@ -179,13 +190,19 @@ try {
   try {
     globalThis.fetch = async (url, options) => {
       assert.equal(url, 'https://api.openai.com/v1/responses')
-      assert.ok(JSON.parse(options.body).text.format.schema.required.includes('ruleReview'))
+      const sent = JSON.parse(options.body)
+      assert.equal(normalizeLines(sent.instructions), personalInstructions)
+      assert.ok(sent.text.format.schema.required.includes('ruleReview'))
       return Response.json({ id: 'offline', model: 'offline', ...response(apiOutput),
         usage: { input_tokens: 0, output_tokens: 0 } })
     }
     const accepted = await openAI.request('single-premium', input)
     assert.deepEqual(accepted.output, manuscript)
     assert.deepEqual(accepted.ruleReview, ruleReview)
+    apiOutput = { ...manuscript, ruleReview: ruleReview.slice(0, -1) }
+    const rejectedReview = await openAI.request('single-premium', input)
+    assert.equal(rejectedReview.output, undefined)
+    assert.deepEqual(rejectedReview.issues, ['rule_review_missing'])
     apiOutput = { ...changed, ruleReview }
     const rejected = await openAI.request('single-premium', input)
     assert.equal(rejected.output, undefined)
@@ -258,7 +275,12 @@ try {
     assert.deepEqual((await (await call(id)).json()).reading.chapters, outputFixture.chapters)
   }
   assert.equal(generations, 2)
-  console.log('Offline request, entitlement, lease, publication and reread passed')
+  for (const [id, promptVersion] of [['single', personalVersion], ['pair', compatibilityVersion]]) {
+    const { audit } = db.prepare('SELECT audit FROM paid_readings WHERE purchase_id = ?').get(id)
+    assert.equal(JSON.parse(audit).metadata.promptVersion, promptVersion)
+  }
+  console.log('LAB v4.1 source checks passed')
+  console.log(`Offline Worker requests (${personalVersion}, ${compatibilityVersion}), entitlement, lease, publication and reread passed`)
 } finally {
   db.close()
   await vite.close()
