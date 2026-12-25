@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { getCurrentJstYear } from '../lib/calculateMonthlyLuck'
 import { calculateCanonicalChart } from '../lib/canonical/calculateCanonicalChart'
 import type { BirthInput } from '../lib/canonical/types'
 import type { FourPillars, ThreePillars } from '../lib/calculateEightChar'
 import { CURRENT_CALCULATION_VERSION } from '../lib/canonical/version'
-import { singleReadingPrice } from '../lib/product/singleReadingOffer'
-import { readPurchasedResult, type PublishedReading } from '../lib/product/purchasedReading'
-import { personalTopics, type Messages, type Locale } from '../i18n'
-import PremiumResultPreview from './result/PremiumResultPreview'
+import type { FreeReading } from '../lib/product/reading'
+import type { Messages, Locale } from '../i18n'
 import ResultChapter from './result/ResultChapter'
 import ResultChartDisclosure from './result/ResultChartDisclosure'
 import ResultHero from './result/ResultHero'
@@ -15,10 +13,7 @@ import ResultHero from './result/ResultHero'
 type BasicChartResultProps = {
   birth: BirthInput
   pillars: FourPillars | ThreePillars
-  interestTopic?: string
-  selectedStatus?: string
-  relationshipStatus?: string
-  careerStatus?: string
+  reading?: FreeReading
   profileSummary: string
   birthDateTime: string
   timeCorrectionSummary?: string
@@ -32,8 +27,7 @@ type BasicChartResultProps = {
 export default function BasicChartResult({
   birth,
   pillars,
-  interestTopic,
-  selectedStatus,
+  reading,
   profileSummary,
   birthDateTime,
   timeCorrectionSummary,
@@ -51,18 +45,6 @@ export default function BasicChartResult({
       monthlyLuckYear: getCurrentJstYear(now),
     })
   }, [birth])
-  const [reading, setReading] = useState<PublishedReading>()
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('purchaseId')
-    if (!id) return
-    let active = true
-    void readPurchasedResult(id, 'single-premium').then(result => result ?? readPurchasedResult(id, 'single-premium', true)).then(result => {
-      if (active) setReading(result)
-    }).catch(() => { if (active) setReading(undefined) })
-    return () => { active = false }
-  }, [])
-  const selectedTopic = t.flow.topics[personalTopics.findIndex(topic => topic === interestTopic)]
-
   return (
     <section className="result-screen" aria-label={t.resultTitle}>
       <ResultHero name={name} messages={t} />
@@ -76,16 +58,14 @@ export default function BasicChartResult({
       </header>
 
       <div className="result-content">
-        <div className="result-chapters">
-          {reading?.chapters.map((chapter, index) => (
-            <ResultChapter key={index} number={index + 1} title={chapter.subtitle}
-              paragraphs={chapter.paragraphs.map((text, id) => ({ id: String(id), text }))} />
-          ))}
-        </div>
+        {reading && <div className="result-chapters" lang={reading.locale}>
+          {reading.greeting && <h2>{reading.greeting}</h2>}
+          {reading.intro?.map((text, index) => <p key={index}>{text}</p>)}
+          {reading.chapters.map((chapter, index) => <ResultChapter key={chapter.id} number={index + 1}
+            title={chapter.subtitle} paragraphs={chapter.paragraphs.map(text => ({ text }))} />)}
+        </div>}
         <ResultChartDisclosure pillars={pillars} calculation={calculation} messages={t}
           locale={locale} showSolarTermAmbiguity={showSolarTermAmbiguity} />
-        <PremiumResultPreview copy={t.resultPreview} selectedTopic={selectedTopic} selectedStatus={selectedStatus}
-          priceLabel={singleReadingPrice(locale)} />
       </div>
     </section>
   )

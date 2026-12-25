@@ -2,9 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import type { BirthInput } from '../../lib/canonical/types'
 import type { GreatLuckGender } from '../../lib/calculateGreatLuck'
 import type { Birthplace } from '../../lib/timeCorrection'
+import { compatibilityRelationships, type CompatibilityRelationship, type ReadingPerson } from '../../lib/product/reading'
 import { getDefaultCountryForLocale, type CountryCode, type Locale, type Messages } from '../../i18n'
-
-export type CompatibilityPersonInputValue = { readonly name?: string; readonly birth: BirthInput }
 
 type ParticipantDraft = {
   name: string
@@ -24,14 +23,13 @@ type CompatibilityInputProps = {
   messages: Messages
   disabled: boolean
   error?: string
-  initialPeople?: readonly [CompatibilityPersonInputValue, CompatibilityPersonInputValue]
-  initialRelationshipStatus?: 'single' | 'dating' | 'partnered' | 'married'
-  onSubmit: (first: CompatibilityPersonInputValue, second: CompatibilityPersonInputValue,
-    relationshipStatus?: 'single' | 'dating' | 'partnered' | 'married') => void
+  initialPeople?: readonly [ReadingPerson, ReadingPerson]
+  initialRelationship?: CompatibilityRelationship
+  onSubmit: (first: ReadingPerson, second: ReadingPerson, relationship: CompatibilityRelationship) => void
   onBack: () => void
 }
 
-function draftFrom(person: CompatibilityPersonInputValue | undefined, locale: Locale): ParticipantDraft {
+function draftFrom(person: ReadingPerson | undefined, locale: Locale): ParticipantDraft {
   const birth = person?.birth
   return {
     name: person?.name ?? '',
@@ -41,7 +39,7 @@ function draftFrom(person: CompatibilityPersonInputValue | undefined, locale: Lo
       day: String(birth.date.day).padStart(2, '0'),
     } : { year: '', month: '', day: '' },
     time: birth?.time.known ? `${String(birth.time.value.hour).padStart(2, '0')}:${String(birth.time.value.minute).padStart(2, '0')}` : '',
-    timeUnknown: birth ? !birth.time.known : false,
+    timeUnknown: !birth?.time.known,
     gender: birth?.gender ?? '',
     countryCode: birth?.birthplace?.countryCode === 'JP' || birth?.birthplace?.countryCode === 'KR'
       || birth?.birthplace?.countryCode === 'US' ? birth.birthplace.countryCode : getDefaultCountryForLocale(locale),
@@ -69,7 +67,7 @@ function validDate({ year: yearInput, month: monthInput, day: dayInput }: Partic
     ? { year, month, day } : undefined
 }
 
-function makePerson(draft: ParticipantDraft, date: { year: number; month: number; day: number }): CompatibilityPersonInputValue {
+function makePerson(draft: ParticipantDraft, date: { year: number; month: number; day: number }): ReadingPerson {
   const timeMatch = /^(\d{2}):(\d{2})$/.exec(draft.time)
   const birth: BirthInput = {
     date,
@@ -179,11 +177,11 @@ function ParticipantFields({ label, idSuffix, value, t, onChange }: {
   </fieldset>
 }
 
-export default function CompatibilityInput({ locale, messages: t, disabled, error, initialPeople, initialRelationshipStatus,
+export default function CompatibilityInput({ locale, messages: t, disabled, error, initialPeople, initialRelationship,
   onSubmit, onBack }: CompatibilityInputProps) {
   const [first, setFirst] = useState(() => draftFrom(initialPeople?.[0], locale))
   const [second, setSecond] = useState(() => draftFrom(initialPeople?.[1], locale))
-  const [relationshipStatus, setRelationshipStatus] = useState<'' | 'single' | 'dating' | 'partnered' | 'married'>(initialRelationshipStatus ?? '')
+  const [relationship, setRelationship] = useState<CompatibilityRelationship>(initialRelationship ?? 'lovers')
   const [validationError, setValidationError] = useState('')
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -195,7 +193,7 @@ export default function CompatibilityInput({ locale, messages: t, disabled, erro
       || (!second.timeUnknown && !/^([01]\d|2[0-3]):[0-5]\d$/.test(second.time))) {
       setValidationError(t.compatibility.invalidTime); return
     }
-    onSubmit(makePerson(first, firstDate), makePerson(second, secondDate), relationshipStatus || undefined)
+    onSubmit(makePerson(first, firstDate), makePerson(second, secondDate), relationship)
   }
 
   return <section className="compatibility-flow">
@@ -210,18 +208,14 @@ export default function CompatibilityInput({ locale, messages: t, disabled, erro
       </div>
       <div className="compatibility-form__actions">
         <label className="compatibility-field">
-          <span>{t.compatibility.relationshipStatus}</span>
-          <select value={relationshipStatus} onChange={event => setRelationshipStatus(event.target.value as typeof relationshipStatus)}>
-            <option value="">{t.compatibility.noRelationshipStatus}</option>
-            <option value="single">{t.compatibility.single}</option>
-            <option value="dating">{t.compatibility.dating}</option>
-            <option value="partnered">{t.compatibility.partnered}</option>
-            <option value="married">{t.compatibility.married}</option>
+          <span>{t.compatibility.relationship}</span>
+          <select value={relationship} onChange={event => setRelationship(event.target.value as CompatibilityRelationship)}>
+            {compatibilityRelationships.map(group => <option key={group} value={group}>{t.compatibility.relationships[group]}</option>)}
           </select>
         </label>
         {(validationError || error) && <p className="compatibility-form__error" role="alert">{validationError || error}</p>}
         <button type="submit" className="compatibility-form__submit" disabled={disabled}>
-          {disabled ? t.compatibility.calculating : t.compatibility.calculate}
+          {disabled ? t.readingAccess.loading : t.readingAccess.view}
         </button>
       </div>
     </form>

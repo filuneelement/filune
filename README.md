@@ -11,28 +11,44 @@ npm run dev
 
 Create a production build with `npm run build`.
 
-## Router reading service
+## Fixed manuscripts
 
-The Worker handles GET and POST at `/api/paid-reading/{purchaseId}`. Use
-`/paid-reading/{purchaseId}` for the result page. The Worker authenticates the
-purchase before retrieving or generating a result. Existing published records
-retain their current format. The generation lease and retry limit continue
-to apply to each purchase.
+Keep the approved source text in the language folders under `FILUNE-JUDGMENT-LAB/`.
+Each language has `day-pillars/` for personal readings and
+`compatibility/{lovers,friends,workplace}/` for compatibility readings.
+Within each compatibility folder, designate the approved `day-pairs.md` and
+`month-branches.md`. The day file covers all 1,830 unordered day-pillar pairs.
+The month file includes the 78-key insertion table and the 39 customer-facing
+sections. Use `생략`, `omit`, or `省略` for a month pair with no section.
+Working batches and older copies can keep their current filenames while they
+are being reviewed. The import accepts UTF-8 or BOM-marked UTF-16.
 
-- `FILUNE_READINGS` is the D1 binding for the existing migration.
-- `FILUNE_PURCHASES` is the trusted entitlement binding. It must return the paid
-  product, owner, purchase ID, and server-locked input. Use `single-premium`
-  with `birth`, `locale`, and `referenceTime`, or `compatibility` with both
-  births under `first.birth` and `second.birth`, locale, reference time, and
-  optional relationship status.
-- Set the key via the server secret and configure `FILUNE_READING_MODEL` with
-  Responses JSON Schema support and capacity for the actual request and output.
-  The transport byte cap is configurable with `FILUNE_READING_MAX_REQUEST_BYTES`.
+Run `npm run prepare:manuscripts` to create `fixed-manuscripts.private.sql`. The
+import includes personal manuscripts and each compatibility collection with both
+approved files present. It reports compatibility collections still awaiting files.
+Apply the readings migrations, including `0003_fixed_manuscripts.sql`, and load
+the generated SQL into the private `FILUNE_READINGS` database using the approved
+deployment process. The SQL activates the version after loading its rows. Keep
+the SQL and manuscript sources outside `dist`.
 
-The `FILUNE-JUDGMENT-LAB` folder at the repository root is the source for the reading documents.
-The approved manuscripts, expert originals, excerpt anchors, and day-pillar content
-are held locally. Restore them from authorized copies before running a local sync
-or a trial that uses those files.
+New personal and compatibility readings both use `POST /api/reading`. The API
+checks availability, and the browser then opens the ad through
+`window.filuneReadingAd.show(kind, locale)`. Connect this adapter to the selected
+ad platform. It resolves with the ad completion proof, or `null` if the session
+was closed before completion. The private `FILUNE_ADS` binding checks and consumes
+the completion proof for that reading type at `POST /internal/completed-reading`.
+A successful verification returns `{"completed":true}`. The binding receives
+the reading type, proof, and browser session cookie. Birth information stays in
+the FILUNE reading API. The API returns the manuscript after successful ad
+verification.
+
+`GET /api/paid-reading/{purchaseId}` retains read-only access to previously
+published purchases through `FILUNE_PURCHASES`.
+
+Run `npm run verify:manuscripts` with the local corpus to check parsing, ad
+verification, the free reading flow, and legacy result access against local
+SQLite. The retired GPT/Claude materials and source snapshots are in the local
+`FILUNE-LEGACY-READING.private/` archive.
 
 ## Japanese municipality data
 

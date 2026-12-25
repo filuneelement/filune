@@ -18,6 +18,7 @@ export default function CompatibilityResult({ result, messages: t, onBack, onHom
         <span>{t.compatibility.personA}</span><span aria-hidden="true">×</span><span>{t.compatibility.personB}</span>
       </div>
       {result.headline && <h1>{result.headline}</h1>}
+      {result.intro?.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
     </header>
     <div className="compatibility-result__sections">
       {result.sections.map(section => <section className="compatibility-result__section" key={section.key}>

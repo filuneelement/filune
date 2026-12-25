@@ -14,28 +14,29 @@ export default function PurchasedReading({ id, locale }: { id: string; locale: L
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    async function load(generate: boolean, remaining: number) {
-      try {
-        const result = await readPurchasedResult(id, undefined, generate)
-        if (!active) return
-        if (result) setReading(result)
-        else if (remaining > 0) timer = setTimeout(() => void load(false, remaining - 1), 3000)
-        else setFailed(true)
-      } catch {
-        if (active) setFailed(true)
-      }
-    }
+    setReading(undefined)
+    setFailed(false)
     void readPurchasedResult(id).then(result => {
       if (!active) return
       if (result) setReading(result)
-      else void load(true, 60)
+      else setFailed(true)
     }).catch(() => { if (active) setFailed(true) })
-    return () => { active = false; clearTimeout(timer) }
+    return () => { active = false }
   }, [id])
   if (!reading) return <p role="status">{labels[locale][failed ? 1 : 0]}</p>
+  if ('closing' in reading) return <section className="result-screen" lang={reading.locale}>
+    <div className="result-content result-chapters">
+      <h1>{reading.greeting[0]}</h1>
+      {reading.greeting.slice(1).map((text, index) => <p key={index}>{text}</p>)}
+      {reading.chapters.map(chapter => <ResultChapter key={chapter.number} number={chapter.number}
+        title={chapter.title} sections={chapter.sections} />)}
+      <hr />
+      {reading.closing.map((text, index) => <p key={index}>{text}</p>)}
+    </div>
+  </section>
   return <section className="result-screen" lang={reading.locale}>
     {reading.greeting && <h1>{reading.greeting}</h1>}
+    {reading.intro?.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
     <div className="result-content result-chapters">
       {reading.chapters.map((chapter, index) => <ResultChapter key={index} number={index + 1}
         title={chapter.subtitle} paragraphs={chapter.paragraphs.map(text => ({ text }))} />)}

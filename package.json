@@ -19,7 +19,8 @@
     "verify:yearly-luck": "node scripts/verify-yearly-luck.mjs",
     "verify:canonical-chart": "node scripts/verify-canonical-chart.mjs",
     "preview": "vite preview",
-    "verify:router-reading": "node scripts/verify-router-reading.mjs"
+    "prepare:manuscripts": "node scripts/prepare-fixed-manuscripts.mjs",
+    "verify:manuscripts": "node scripts/verify-fixed-manuscripts.mjs"
   },
   "dependencies": {
     "astronomy-engine": "^2.1.19",
