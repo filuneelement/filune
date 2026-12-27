@@ -102,8 +102,12 @@ const sqlValue = value => "'" + value.replaceAll("'", "''") + "'"
 
 async function loadCatalog(lab) {
   const rows = []
-  const pendingCompatibility = []
   const monthSignatures = new Map()
+  const pathTable = await readManuscript(new URL('./FILUNE_COMPATIBILITY_FINAL_MANUSCRIPTS.md', import.meta.url))
+  const pathRows = [...pathTable.matchAll(/^\|[^|]+\|[^|]+\|\s*\[[^\]]+\]\(\.\.\/FILUNE-JUDGMENT-LAB\/((ko|en|ja)\/compatibility\/(lovers|friends|workplace))\/([^/\r\n)]+)\)\s*\|\s*\[[^\]]+\]\(\.\.\/FILUNE-JUDGMENT-LAB\/\1\/([^/\r\n)]+)\)\s*\|/gmu)]
+    .map(([, folder, locale, relationship, day, month]) => ({ key: locale + '/' + relationship, folder, day, month }))
+  assertKeys(pathRows, locales.flatMap(locale => relationships.map(relationship => locale + '/' + relationship)), 'Final compatibility manuscript path table')
+  const sources = new Map(pathRows.map(row => [row.key, row]))
   const add = (kind, locale, relationship, items) => {
     for (const { key, body } of items) rows.push([kind, locale, relationship, key, JSON.stringify(body)])
   }
@@ -115,17 +119,10 @@ async function loadCatalog(lab) {
     const personal = resolve(personalFolder, personalFiles[0])
     add('personal', locale, '', parsePersonal(await readManuscript(personal), personal))
     for (const relationship of relationships) {
-      const folder = resolve(languageFolder, 'compatibility', relationship)
-      const day = resolve(folder, 'day-pairs.md')
-      const month = resolve(folder, 'month-branches.md')
-      const [daySource, monthSource] = await Promise.all([day, month].map(path => readManuscript(path).catch(error => {
-        if (error.code !== 'ENOENT') throw error
-        return undefined
-      })))
-      if (daySource === undefined || monthSource === undefined) {
-        pendingCompatibility.push(locale + '/' + relationship)
-        continue
-      }
+      const source = sources.get(locale + '/' + relationship)
+      const day = resolve(lab, source.folder, source.day)
+      const month = resolve(lab, source.folder, source.month)
+      const [daySource, monthSource] = await Promise.all([readManuscript(day), readManuscript(month)])
       add('compatibility-day', locale, relationship, parseDayPairs(daySource, relationship, day))
       const monthRows = parseMonthBranches(monthSource, month)
       const signature = monthRows.filter(row => row.body).map(row => row.key).sort().join(',')
@@ -135,18 +132,18 @@ async function loadCatalog(lab) {
       add('compatibility-month', locale, relationship, monthRows)
     }
   }
-  return { rows, pendingCompatibility }
+  return rows
 }
 
 export async function prepareFixedManuscripts(lab, output) {
-  const { rows, pendingCompatibility } = await loadCatalog(lab)
+  const rows = await loadCatalog(lab)
   const releaseId = createHash('sha256').update(JSON.stringify(rows)).digest('hex')
   const sql = rows.map(row => 'INSERT INTO fixed_manuscripts (release_id, kind, locale, relationship, lookup_key, body) VALUES ('
     + [releaseId, ...row].map(sqlValue).join(', ') + ') ON CONFLICT DO NOTHING;')
   sql.push('INSERT INTO fixed_manuscript_release (singleton, release_id) VALUES (1, ' + sqlValue(releaseId)
     + ') ON CONFLICT(singleton) DO UPDATE SET release_id = excluded.release_id;')
   await writeFile(output, sql.join('\n') + '\n', { flag: 'wx' })
-  return { releaseId, contents: rows.length, pendingCompatibility }
+  return { releaseId, contents: rows.length }
 }
 
 export async function runManuscriptSync([labPath, outputPath] = process.argv.slice(2)) {

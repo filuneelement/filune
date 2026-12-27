@@ -1,6 +1,6 @@
 # FILUNE 궁합 최종 원고 18개
 
-일주 원고는 언어·관계별 1,830편이다. 월지 원고는 언어·관계별 78개 조회 키와 39편의 삽입 본문을 담는다. 아래 경로를 서비스용 `day-pairs.md`와 `month-branches.md`를 지정할 때 사용한다.
+일주 원고는 언어·관계별 1,830편이다. 월지 원고는 언어·관계별 78개 조회 키와 39편의 삽입 본문을 담는다. 서비스 카탈로그 동기화는 아래 경로의 최종본을 읽는다.
 
 | 언어 | 관계 | 일주 최종본 | 월지 최종본 |
 |---|---|---|---|
@@ -14,7 +14,7 @@
 | 일본어 | 연인 | [FILUNE_궁합_연인_JA_최종검수완료본.md](../FILUNE-JUDGMENT-LAB/ja/compatibility/lovers/FILUNE_궁합_연인_JA_최종검수완료본.md) | [FILUNE_궁합_연인_월지_JA_최종검수완료본.md](../FILUNE-JUDGMENT-LAB/ja/compatibility/lovers/FILUNE_궁합_연인_월지_JA_최종검수완료본.md) |
 | 일본어 | 직장 | [FILUNE_궁합_직장_JA_최종검수완료본.md](../FILUNE-JUDGMENT-LAB/ja/compatibility/workplace/FILUNE_궁합_직장_JA_최종검수완료본.md) | [FILUNE_궁합_직장_월지_JA_최종검수완료본.md](../FILUNE-JUDGMENT-LAB/ja/compatibility/workplace/FILUNE_궁합_직장_월지_JA_최종검수완료본.md) |
 
-영어·일본어 월지 최종본 6개를 이번 변경의 Git 대상에 포함한다. 기존 일주 최종본 9개와 한국어 월지 최종본 3개는 위 로컬 LAB 경로에서 가져온다. 서비스 파일명 지정, 카탈로그 생성, 운영 코드 변경과 배포는 후속 작업이다.
+영어·일본어 월지 최종본 6개는 커밋 `5527aa5`에 포함되어 있다. 기존 일주 최종본 9개와 한국어 월지 최종본 3개는 위 로컬 LAB 경로에서 가져온다.
 
 ## 월지 최종 검수
 

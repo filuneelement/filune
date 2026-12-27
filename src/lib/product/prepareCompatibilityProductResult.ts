@@ -31,8 +31,8 @@ export type CompatibilityRouteHistoryData = {
 export async function prepareCompatibilityProductResult(input: Extract<ReadingRequest, { kind: 'compatibility' }>): Promise<CompatibilityProductResult> {
   const reading = await readFreeResult(input)
   return { kind: 'compatibility', locale: reading.locale, referenceTime: reading.referenceTime,
-    customerResult: { headline: reading.greeting, intro: reading.intro, timeline: [], sections: reading.chapters.map((chapter, index) => ({
-      key: String(index), heading: chapter.subtitle,
+    customerResult: { headline: reading.greeting, intro: reading.intro, timeline: [], sections: reading.chapters.map(chapter => ({
+      key: chapter.id, heading: `${chapter.id}. ${chapter.subtitle}`,
       statements: chapter.paragraphs.map(text => ({ text, provenanceRefs: [] })),
     })) } }
 }

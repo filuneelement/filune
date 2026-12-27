@@ -16,16 +16,16 @@ Create a production build with `npm run build`.
 Keep the approved source text in the language folders under `FILUNE-JUDGMENT-LAB/`.
 Each language has `day-pillars/` for personal readings and
 `compatibility/{lovers,friends,workplace}/` for compatibility readings.
-Within each compatibility folder, designate the approved `day-pairs.md` and
-`month-branches.md`. The day file covers all 1,830 unordered day-pillar pairs.
-The month file includes the 78-key insertion table and the 39 customer-facing
-sections. Use `생략`, `omit`, or `省略` for a month pair with no section.
-Working batches and older copies can keep their current filenames while they
-are being reviewed. The import accepts UTF-8 or BOM-marked UTF-16.
+The compatibility import reads the approved day and month files designated in
+the [final manuscript path table](scripts/FILUNE_COMPATIBILITY_FINAL_MANUSCRIPTS.md).
+Each day file covers all 1,830 unordered day-pillar pairs. Each month file has
+78 keys, with 39 customer sections and 39 omissions. The import accepts UTF-8
+or BOM-marked UTF-16.
 
 Run `npm run prepare:manuscripts` to create `fixed-manuscripts.private.sql`. The
-import includes personal manuscripts and each compatibility collection with both
-approved files present. It reports compatibility collections still awaiting files.
+import includes the existing 180 personal manuscripts and requires all 18
+approved compatibility files. Move any previous output aside or pass a new
+output path before regenerating the SQL.
 Apply the readings migrations, including `0003_fixed_manuscripts.sql`, and load
 the generated SQL into the private `FILUNE_READINGS` database using the approved
 deployment process. The SQL activates the version after loading its rows. Keep
@@ -45,9 +45,9 @@ verification.
 `GET /api/paid-reading/{purchaseId}` retains read-only access to previously
 published purchases through `FILUNE_PURCHASES`.
 
-Run `npm run verify:manuscripts` with the local corpus to check parsing, ad
-verification, the free reading flow, and legacy result access against local
-SQLite. The retired GPT/Claude materials and source snapshots are in the local
+Run `npm run verify:manuscripts` after preparing the catalog to check the loaded
+manuscripts, ad verification, the free reading flow, and legacy result access
+against local SQLite. The retired GPT/Claude materials and source snapshots are in the local
 `FILUNE-LEGACY-READING.private/` archive.
 
 ## Japanese municipality data
