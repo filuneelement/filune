@@ -1,2 +1,7 @@
 name = "filune"
 pages_build_output_dir = "./dist"
+
+[[env.preview.d1_databases]]
+binding = "FILUNE_READINGS"
+database_name = "filune-readings-preview"
+database_id = "baed3a83-4414-4457-9cb6-febb22480099"
